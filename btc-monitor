@@ -1,0 +1,716 @@
+#!/usr/bin/env bash
+
+# ============================================================
+# MrBitcoinNorway Bitcoin Node Monitor
+# Version: 1.1.0
+# Developer: MrBitcoinNorway
+# Website: https://mrbitcoin.no
+# ============================================================
+
+VERSION="1.1.0"
+
+# Locate configuration
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+CONFIG_FILE="${BTC_MONITOR_CONFIG:-/etc/btc-monitor.conf}"
+
+if [[ ! -f "$CONFIG_FILE" ]]; then
+    CONFIG_FILE="$SCRIPT_DIR/btc-monitor.conf"
+fi
+
+if [[ ! -f "$CONFIG_FILE" ]]; then
+    echo "ERROR: BTC Monitor configuration not found."
+    echo "Install /etc/btc-monitor.conf or provide a local btc-monitor.conf."
+    exit 1
+fi
+
+# Load trusted local configuration
+source "$CONFIG_FILE"
+
+for setting in CLI CONF DATA BITCOIN_USER STORAGE DISK_MOUNT_BASE REFRESH; do
+    if [[ -z "${!setting:-}" ]]; then
+        echo "ERROR: Missing configuration setting: $setting"
+        exit 1
+    fi
+done
+
+if (( ${#DISKS[@]} != 4 || ${#DEVICES[@]} != 4 )); then
+    echo "ERROR: Exactly four SSD mount names and device paths are required."
+    exit 1
+fi
+
+for dev in "${DEVICES[@]}"; do
+    if [[ -z "$dev" || "$dev" == *REPLACE_WITH* ]]; then
+        echo "ERROR: Replace all example SSD device paths in the configuration."
+        exit 1
+    fi
+done
+
+if [[ ! "$REFRESH" =~ ^[1-9][0-9]*$ ]]; then
+    echo "ERROR: REFRESH must be a positive whole number."
+    exit 1
+fi
+
+HISTDIR="$HOME/.local/state/btc-monitor"
+HISTORY="$HISTDIR/mempool.csv"
+mkdir -p "$HISTDIR"
+
+R=$'\033[0m'
+B=$'\033[1m'
+CY=$'\033[36m'
+GR=$'\033[32m'
+YE=$'\033[33m'
+RD=$'\033[31m'
+PURPLE=$'\033[95m'
+DM=$'\033[2m'
+
+rpc() {
+    sudo -u "$BITCOIN_USER" "$CLI" -conf="$CONF" -datadir="$DATA" "$@" 2>/dev/null
+}
+
+human() {
+    if [[ "${1:-}" == "NO I/O" ]]; then
+        printf 'NO I/O'
+        return
+    fi
+    numfmt --to=iec "${1:-0}" 2>/dev/null || echo "n/a"
+}
+
+print_panel_cell() {
+    local value="$1"
+    local width="$2"
+
+    if [[ "$value" == *"NO I/O"* ]]; then
+        printf '%s%-*.*s%s' "$RD" "$width" "$width" "$value" "$R"
+    else
+        printf '%-*.*s' "$width" "$width" "$value"
+    fi
+}
+
+color_status() {
+    case "$1" in
+        GREEN) printf '%sGREEN%s' "$GR" "$R" ;;
+        YELLOW) printf '%sYELLOW%s' "$YE" "$R" ;;
+        RED) printf '%sRED%s' "$RD" "$R" ;;
+        *) printf '%sUNKNOWN%s' "$DM" "$R" ;;
+    esac
+}
+
+fee_estimate() {
+    local result
+    result=$(rpc estimatesmartfee "$1")
+    jq -r 'if .feerate then
+        ((.feerate * 100000 | round) | tostring) + " sat/vB"
+    else "pending" end' <<< "$result" 2>/dev/null
+}
+
+draw_history_numbers() {
+    awk -F, '
+    {
+        ts[NR]=$1
+        count[NR]=$2
+    }
+    END {
+        if (NR==0) {
+            print "Collecting history..."
+            exit
+        }
+
+        labels[1]="Now"
+        labels[2]="5 min ago"
+        labels[3]="10 min ago"
+        labels[4]="15 min ago"
+        labels[5]="20 min ago"
+
+        for (k=1;k<=5;k++) {
+            target=ts[NR]-(k-1)*300
+            best=1
+            bestdiff=999999999
+
+            for (i=1;i<=NR;i++) {
+                diff=ts[i]-target
+                if (diff<0) diff=-diff
+                if (diff<bestdiff) {
+                    bestdiff=diff
+                    best=i
+                }
+            }
+
+            printf " %-10s %10s tx\n", labels[k], count[best]
+        }
+
+        printf " %-10s %+10d tx\n", "Net change", count[NR]-count[1]
+    }' "$HISTORY"
+}
+cpu_read() {
+    read -r _ u n s i w irq sirq rest < /proc/stat
+    CPU_TOTAL=$((u+n+s+i+w+irq+sirq))
+    CPU_IDLE=$((i+w))
+}
+
+get_cpu_usage() {
+    cpu_read
+    OLD_TOTAL=$CPU_TOTAL
+    OLD_IDLE=$CPU_IDLE
+    sleep 1
+    cpu_read
+
+    DT=$((CPU_TOTAL-OLD_TOTAL))
+    DI=$((CPU_IDLE-OLD_IDLE))
+    CPU=0
+
+    (( DT > 0 )) && CPU=$((100*(DT-DI)/DT))
+}
+
+check_ssd() {
+    local dev="$1" json passed temp realloc uncorrect status
+    local temp_status realloc_status uncorrect_status
+
+    json=$(sudo smartctl -j -H -A -d sat "$dev" 2>/dev/null)
+
+    if [[ -z "$json" ]] || ! jq -e '.ata_smart_attributes.table' >/dev/null 2>&1 <<< "$json"; then
+        echo "RED|n/a|n/a|n/a|RED|RED|RED"
+        return
+    fi
+
+    passed=$(jq -r '.smart_status.passed // "unknown"' <<< "$json")
+    temp=$(jq -r '.temperature.current // empty' <<< "$json")
+    realloc=$(jq -r '[.ata_smart_attributes.table[] | select(.id==5) | .raw.value][0] // 0' <<< "$json")
+    uncorrect=$(jq -r '[.ata_smart_attributes.table[] | select(.id==187) | .raw.value][0] // 0' <<< "$json")
+
+    status="GREEN"
+    temp_status="GREEN"
+    realloc_status="GREEN"
+    uncorrect_status="GREEN"
+
+    [[ "$passed" == "false" ]] && status="RED"
+
+    if [[ "$temp" =~ ^[0-9]+$ ]]; then
+        (( temp >= 60 )) && temp_status="RED"
+        (( temp >= 50 && temp < 60 )) && temp_status="YELLOW"
+    else
+        temp_status="RED"
+    fi
+
+    [[ "$realloc" =~ ^[0-9]+$ ]] || realloc=0
+    [[ "$uncorrect" =~ ^[0-9]+$ ]] || uncorrect=0
+
+    (( realloc > 0 )) && realloc_status="YELLOW"
+    (( uncorrect > 0 )) && uncorrect_status="YELLOW"
+
+    if [[ "$status" != "RED" ]]; then
+        if [[ "$temp_status" == "RED" ]]; then
+            status="RED"
+        elif [[ "$temp_status" == "YELLOW" || "$realloc_status" == "YELLOW" || "$uncorrect_status" == "YELLOW" ]]; then
+            status="YELLOW"
+        fi
+    fi
+
+    echo "$status|${temp:-n/a}|$realloc|$uncorrect|$temp_status|$realloc_status|$uncorrect_status"
+}
+
+severity() {
+    case "$1" in
+        GREEN) echo 0 ;;
+        YELLOW) echo 1 ;;
+        RED) echo 2 ;;
+        *) echo 2 ;;
+    esac
+}
+
+PUBLIC_IP="Unavailable"
+PUBLIC_IP_LAST=0
+
+while true; do
+    sudo -v || exit 1
+
+    # Refresh public IPv4 every five minutes, with a short timeout.
+    NOW=$(date +%s)
+    if (( NOW - PUBLIC_IP_LAST >= 300 )); then
+        IP_CANDIDATE=$(curl -4fsS --connect-timeout 2 --max-time 4 https://api.ipify.org 2>/dev/null || true)
+        if [[ "$IP_CANDIDATE" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
+            IFS=. read -r IPA IPB IPC IPD <<< "$IP_CANDIDATE"
+            if (( 10#$IPA <= 255 && 10#$IPB <= 255 && 10#$IPC <= 255 && 10#$IPD <= 255 )); then
+                PUBLIC_IP="$IP_CANDIDATE"
+            else
+                PUBLIC_IP="Unavailable"
+            fi
+        else
+            PUBLIC_IP="Unavailable"
+        fi
+        PUBLIC_IP_LAST=$NOW
+    fi
+
+    CHAIN=$(rpc getblockchaininfo)
+    NET=$(rpc getnetworkinfo)
+    TOTALS=$(rpc getnettotals)
+    MP=$(rpc getmempoolinfo)
+
+    BTC_ONLINE=1
+
+    if ! jq -e '.blocks != null and .headers != null and .verificationprogress != null and .size_on_disk != null and .chain != null' <<< "$CHAIN" >/dev/null 2>&1 ||
+       ! jq -e '.connections != null and .connections_in != null and .connections_out != null' <<< "$NET" >/dev/null 2>&1 ||
+       ! jq -e '.totalbytesrecv != null and .totalbytessent != null' <<< "$TOTALS" >/dev/null 2>&1 ||
+       ! jq -e '.size != null and .bytes != null and .usage != null and .total_fee != null and .mempoolminfee != null and .maxmempool != null' <<< "$MP" >/dev/null 2>&1; then
+        BTC_ONLINE=0
+    fi
+
+    if (( BTC_ONLINE )); then
+        BLOCK=$(jq -r '.blocks' <<< "$CHAIN")
+        HEADERS=$(jq -r '.headers' <<< "$CHAIN")
+        PROGRESS=$(jq -r '.verificationprogress * 100' <<< "$CHAIN")
+        IBD=$(jq -r '.initialblockdownload' <<< "$CHAIN")
+        SIZE=$(jq -r '.size_on_disk' <<< "$CHAIN")
+        PRUNED=$(jq -r '.pruned' <<< "$CHAIN")
+
+        CHAIN_NAME=$(jq -r '.chain // "unknown"' <<< "$CHAIN")
+        case "$CHAIN_NAME" in
+            main)
+                NETWORK_LABEL="BITCOIN MAINNET"
+                NETWORK_COLOR="$GR"
+                ;;
+            test)
+                NETWORK_LABEL="BITCOIN TESTNET"
+                NETWORK_COLOR="$PURPLE"
+                ;;
+            testnet4)
+                NETWORK_LABEL="BITCOIN TESTNET4"
+                NETWORK_COLOR="$PURPLE"
+                ;;
+            signet)
+                NETWORK_LABEL="BITCOIN SIGNET"
+                NETWORK_COLOR="$PURPLE"
+                ;;
+            regtest)
+                NETWORK_LABEL="BITCOIN REGTEST"
+                NETWORK_COLOR="$PURPLE"
+                ;;
+            *)
+                NETWORK_LABEL="BITCOIN ${CHAIN_NAME^^}"
+                NETWORK_COLOR="$PURPLE"
+                ;;
+        esac
+
+        PEERS=$(jq -r '.connections' <<< "$NET")
+        IN=$(jq -r '.connections_in' <<< "$NET")
+        OUT=$(jq -r '.connections_out' <<< "$NET")
+        RX=$(jq -r '.totalbytesrecv' <<< "$TOTALS")
+        TX=$(jq -r '.totalbytessent' <<< "$TOTALS")
+
+        MPSIZE=$(jq -r '.size' <<< "$MP")
+        MPBYTES=$(jq -r '.bytes' <<< "$MP")
+        MPUSAGE=$(jq -r '.usage' <<< "$MP")
+        MPFEE=$(jq -r '((.total_fee * 100000000) | round | tostring)' <<< "$MP")
+        MPFEE=$(numfmt --grouping "$MPFEE" 2>/dev/null || echo "$MPFEE")
+        MPMIN=$(jq -r '.mempoolminfee * 100000' <<< "$MP")
+        MPMIN_DISPLAY="$(printf '%.2f' "$MPMIN") sat/vB"
+        MPUNBROADCAST=$(jq -r '.unbroadcastcount // 0' <<< "$MP")
+        MPMAX=$(jq -r '.maxmempool' <<< "$MP")
+        MPFEE_DISPLAY="$MPFEE sats"
+
+        printf '%s,%s,%s\n' "$(date +%s)" "$MPSIZE" "$MPBYTES" >> "$HISTORY"
+        tail -n 60 "$HISTORY" > "$HISTORY.tmp"
+        mv "$HISTORY.tmp" "$HISTORY"
+    else
+        NETWORK_LABEL="NO I/O"
+        NETWORK_COLOR="$RD"
+
+        BLOCK="NO I/O"
+        HEADERS="NO I/O"
+        PROGRESS="NO I/O"
+        IBD="false"
+        SIZE="NO I/O"
+        PRUNED="NO I/O"
+
+        PEERS="NO I/O"
+        IN="NO I/O"
+        OUT="NO I/O"
+        RX="NO I/O"
+        TX="NO I/O"
+
+        MPSIZE="NO I/O"
+        MPBYTES="NO I/O"
+        MPUSAGE="NO I/O"
+        MPFEE="NO I/O"
+        MPMIN="NO I/O"
+        MPMIN_DISPLAY="NO I/O"
+        MPUNBROADCAST="NO I/O"
+        MPMAX="NO I/O"
+        MPFEE_DISPLAY="NO I/O"
+    fi
+
+    # System metrics
+    get_cpu_usage
+
+    read -r LOAD1 LOAD5 LOAD15 _ < /proc/loadavg
+
+    MEMTOTAL=$(awk '/MemTotal:/ {print $2*1024}' /proc/meminfo)
+    MEMAVAIL=$(awk '/MemAvailable:/ {print $2*1024}' /proc/meminfo)
+    MEMUSED=$((MEMTOTAL-MEMAVAIL))
+    MEMPCT=$((100*MEMUSED/MEMTOTAL))
+
+    TEMP=$(sensors 2>/dev/null | awk '/Package id 0:/ {gsub(/[+°C]/,"",$4); print $4; exit}')
+    [[ -z "$TEMP" ]] && TEMP="n/a"
+
+    IFACE=$(ip route show default 2>/dev/null | awk 'NR==1 {print $5}')
+    [[ -z "$IFACE" ]] && IFACE="unknown"
+
+    INTERNAL_IP=$(ip -4 -o addr show dev "$IFACE" 2>/dev/null | awk '{split($4,a,"/"); print a[1]; exit}')
+    [[ -z "$INTERNAL_IP" ]] && INTERNAL_IP="Unavailable"
+
+    RXNET=$(cat "/sys/class/net/$IFACE/statistics/rx_bytes" 2>/dev/null || echo 0)
+    TXNET=$(cat "/sys/class/net/$IFACE/statistics/tx_bytes" 2>/dev/null || echo 0)
+
+    # Service health
+    BTCSTATUS=$(systemctl is-active bitcoind 2>/dev/null)
+    BTCENABLE=$(systemctl is-enabled bitcoind 2>/dev/null)
+    SSHSTATUS=$(systemctl is-active ssh 2>/dev/null)
+    RDPSTATUS=$(systemctl is-active xrdp 2>/dev/null)
+    FWSTATUS=$(sudo ufw status 2>/dev/null | head -1)
+
+    BTCHEALTH="GREEN"
+    if (( ! BTC_ONLINE )) || [[ "$BTCSTATUS" != "active" ]]; then
+        BTCHEALTH="RED"
+    elif [[ "$IBD" == "true" ]]; then
+        BTCHEALTH="YELLOW"
+    fi
+
+    CPUHEALTH="GREEN"
+    if [[ "$TEMP" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+        awk -v t="$TEMP" 'BEGIN {exit !(t>=75)}' && CPUHEALTH="RED"
+        awk -v t="$TEMP" 'BEGIN {exit !(t>=65 && t<75)}' && CPUHEALTH="YELLOW"
+    else
+        CPUHEALTH="YELLOW"
+    fi
+
+    RAMHEALTH="GREEN"
+    (( MEMPCT > 90 )) && RAMHEALTH="RED"
+    (( MEMPCT >= 80 && MEMPCT <= 90 )) && RAMHEALTH="YELLOW"
+
+    SSHHEALTH="GREEN"
+    [[ "$SSHSTATUS" != "active" ]] && SSHHEALTH="RED"
+
+    RDPHEALTH="GREEN"
+    [[ "$RDPSTATUS" != "active" ]] && RDPHEALTH="RED"
+
+    FWHEALTH="GREEN"
+    [[ "$FWSTATUS" != "Status: active" ]] && FWHEALTH="RED"
+
+    # Individual SSD health
+    declare -a SSD_STATUS SSD_TEMP SSD_REALLOC SSD_UNCORR
+    declare -a SSD_TEMP_STATUS SSD_REALLOC_STATUS SSD_UNCORR_STATUS DISK_CAPACITY
+    POOLHEALTH="GREEN"
+
+    for i in 0 1 2 3; do
+        IFS='|' read -r SSD_STATUS[$i] SSD_TEMP[$i] SSD_REALLOC[$i] SSD_UNCORR[$i] SSD_TEMP_STATUS[$i] SSD_REALLOC_STATUS[$i] SSD_UNCORR_STATUS[$i] < <(check_ssd "${DEVICES[$i]}")
+
+        if [[ "${SSD_STATUS[$i]}" == "RED" ]]; then
+            POOLHEALTH="RED"
+        elif [[ "${SSD_STATUS[$i]}" == "YELLOW" && "$POOLHEALTH" == "GREEN" ]]; then
+            POOLHEALTH="YELLOW"
+        fi
+
+        if [[ -d "$DISK_MOUNT_BASE/${DISKS[$i]}" ]] && mountpoint -q "$DISK_MOUNT_BASE/${DISKS[$i]}"; then
+            PCT=$(df -P "$DISK_MOUNT_BASE/${DISKS[$i]}" | awk 'NR==2 {gsub("%","",$5); print $5}')
+            DISK_CAPACITY[$i]="${PCT:-n/a}% used"
+
+            if [[ "$PCT" =~ ^[0-9]+$ ]]; then
+                (( PCT > 90 )) && POOLHEALTH="RED"
+                if (( PCT >= 80 && PCT <= 90 )) && [[ "$POOLHEALTH" == "GREEN" ]]; then
+                    POOLHEALTH="YELLOW"
+                fi
+            fi
+        else
+            DISK_CAPACITY[$i]="NOT MOUNTED"
+            POOLHEALTH="RED"
+        fi
+    done
+
+    # Overall health
+    OVERALL="GREEN"
+
+    for state in "$BTCHEALTH" "$CPUHEALTH" "$RAMHEALTH" "$POOLHEALTH" "$SSHHEALTH" "$RDPHEALTH" "$FWHEALTH"; do
+        if (( $(severity "$state") > $(severity "$OVERALL") )); then
+            OVERALL="$state"
+        fi
+    done
+
+    if (( ! BTC_ONLINE )); then
+        OVERALL="RED"
+        FEE1="NO I/O"
+        FEE3="NO I/O"
+        FEE6="NO I/O"
+    else
+        FEE1=$(fee_estimate 1)
+        FEE3=$(fee_estimate 3)
+        FEE6=$(fee_estimate 6)
+    fi
+
+    # Dynamic terminal layout
+    COLS=$(tput cols 2>/dev/null || echo 140)
+    (( COLS < 100 )) && COLS=100
+    PANEL=$(( (COLS - 6) / 3 ))
+    SSDW=$(( COLS / 4 ))
+    REM=$(( COLS % 4 ))
+
+    clear
+
+    TITLE="BITCOIN NODE  •  LIVE OPERATIONS DASHBOARD  •  VERSION $VERSION"
+    PAD=$(( (COLS - ${#TITLE}) / 2 ))
+    printf "${CY}${B}%*s%s\n${R}" "$PAD" "" "$TITLE"
+    printf '%*s\n' "$COLS" '' | tr ' ' '-'
+
+    printf ' Updated: %s   Refresh: %s sec   Host: %s   Overall: ' \
+        "$(date '+%Y-%m-%d %H:%M:%S')" "$REFRESH" "$(hostname)"
+    color_status "$OVERALL"
+    printf '\n'
+    printf '%*s\n' "$COLS" '' | tr ' ' '-'
+
+    printf "${CY}${B}%-*s │ %-*s │ %-*s${R}\n" \
+        "$PANEL" "BLOCKCHAIN & NETWORK" \
+        "$PANEL" "MEMPOOL & FEES" \
+        "$PANEL" "SYSTEM HEALTH"
+    printf '%*s\n' "$COLS" '' | tr ' ' '-'
+
+    LEFT=(
+        "BITCOIN CORE 32.1"
+        "Network: $NETWORK_LABEL"
+        "Height: $BLOCK"
+        "Headers: $HEADERS"
+        "Sync:"
+        "Peers: $PEERS  In: $IN  Out: $OUT"
+        "Downloaded: $(human "$RX")"
+        "Uploaded: $(human "$TX")"
+        "Chain data: $(human "$SIZE")"
+        "Archival mode: YES"
+    )
+
+    MID=(
+        "Unconfirmed: $MPSIZE tx"
+        "Virtual size: $(human "$MPBYTES")"
+        "Memory used: $(human "$MPUSAGE")"
+        "Total fees: $MPFEE_DISPLAY"
+        "Minimum relay: $MPMIN_DISPLAY"
+        "Unbroadcast: $MPUNBROADCAST"
+        "Capacity: $(human "$MPMAX")"
+        "Fee estimates:"
+        "1 block: $FEE1"
+        "3 blocks: $FEE3"
+    )
+
+    read -r POOL_TOTAL POOL_USED POOL_FREE < <(
+        df -B1 --output=size,used,avail "$STORAGE" 2>/dev/null |
+        awk 'NR==2 {print $1,$2,$3}'
+    )
+    [[ "$POOL_TOTAL" =~ ^[0-9]+$ ]] || POOL_TOTAL=0
+    [[ "$POOL_USED" =~ ^[0-9]+$ ]] || POOL_USED=0
+    [[ "$POOL_FREE" =~ ^[0-9]+$ ]] || POOL_FREE=0
+
+    RIGHT=(
+        "CPU usage: ${CPU}%"
+        "RAM used: $(human "$MEMUSED")"
+        "RAM total: $(human "$MEMTOTAL")"
+        "RAM usage: ${MEMPCT}%"
+        "CPU temp: ${TEMP} C"
+        "Pool total: $(human "$POOL_TOTAL")"
+        "Pool used: $(human "$POOL_USED")"
+        "Pool free: $(human "$POOL_FREE")"
+        "Load: $LOAD1 / $LOAD5"
+        "Network: $IFACE"
+        "Net RX: $(human "$RXNET")"
+        "Net TX: $(human "$TXNET")"
+    )
+
+    if [[ "$INTERNAL_IP" == "Unavailable" ]]; then
+        INTERNAL_IP_COLOR="$RD"
+    else
+        INTERNAL_IP_COLOR="$GR"
+    fi
+
+    if [[ "$PUBLIC_IP" == "Unavailable" ]]; then
+        PUBLIC_IP_COLOR="$RD"
+    else
+        PUBLIC_IP_COLOR="$GR"
+    fi
+
+    if (( BTC_ONLINE )); then
+        SYNC_VALUE=$(printf '%.3f%%' "$PROGRESS")
+        SYNC_COLOR="$YE"
+        if awk -v p="$PROGRESS" 'BEGIN {exit !(p >= 99.9)}'; then
+            SYNC_COLOR="$GR"
+        fi
+    else
+        SYNC_VALUE="NO I/O"
+        SYNC_COLOR="$RD"
+    fi
+
+    for i in {0..12}; do
+        if (( i == 1 )); then
+            printf 'Network: '
+            printf '%s%s%s' "$NETWORK_COLOR" "$NETWORK_LABEL" "$R"
+            printf '%*s │ ' "$(( PANEL - 9 - ${#NETWORK_LABEL} ))" ''
+            print_panel_cell "${MID[$i]}" "$PANEL"
+            printf ' │ '
+            print_panel_cell "${RIGHT[$i]}" "$PANEL"
+            printf '\n'
+        elif (( i == 4 )); then
+            printf 'Sync: '
+            printf '%s%s%s' "$SYNC_COLOR" "$SYNC_VALUE" "$R"
+            printf '%*s │ ' "$(( PANEL - 6 - ${#SYNC_VALUE} ))" ''
+            print_panel_cell "${MID[$i]}" "$PANEL"
+            printf ' │ '
+            print_panel_cell "${RIGHT[$i]}" "$PANEL"
+            printf '\n'
+        elif (( i == 10 )); then
+            printf 'Internal IP: '
+            printf '%s%s%s' "$INTERNAL_IP_COLOR" "$INTERNAL_IP" "$R"
+            printf '%*s │ %-*.*s │ %-*.*s\n' \
+                "$(( PANEL - 13 - ${#INTERNAL_IP} ))" '' \
+                "$PANEL" "$PANEL" "${MID[$i]}" \
+                "$PANEL" "$PANEL" "${RIGHT[$i]}"
+        elif (( i == 11 )); then
+            printf 'Public IP: '
+            printf '%s%s%s' "$PUBLIC_IP_COLOR" "$PUBLIC_IP" "$R"
+            printf '%*s │ %-*.*s │ %-*.*s\n' \
+                "$(( PANEL - 11 - ${#PUBLIC_IP} ))" '' \
+                "$PANEL" "$PANEL" "${MID[$i]}" \
+                "$PANEL" "$PANEL" "${RIGHT[$i]}"
+        else
+            print_panel_cell "${LEFT[$i]}" "$PANEL"
+            printf ' │ '
+            print_panel_cell "${MID[$i]}" "$PANEL"
+            printf ' │ '
+            print_panel_cell "${RIGHT[$i]}" "$PANEL"
+            printf '\n'
+        fi
+    done
+
+    printf '%*s\n' "$COLS" '' | tr ' ' '-'
+    printf "${B}${CY}FOUR-DISK STORAGE HEALTH${R}\n"
+
+    # Four equal-width columns, with remainder distributed evenly.
+    SSD_WIDTHS=()
+    for i in 0 1 2 3; do
+        SSD_WIDTHS[$i]=$(( SSDW + (i < REM ? 1 : 0) ))
+    done
+
+    # Consistent four-column SSD health layout.
+    for i in 0 1 2 3; do
+        printf "${CY}${B}%-*s${R}" "${SSD_WIDTHS[$i]}" "SSD 0$((i+1))"
+    done
+    printf '\n'
+
+    # Temperature
+    for i in 0 1 2 3; do
+        case "${SSD_TEMP_STATUS[$i]}" in
+            GREEN) C="$GR" ;;
+            YELLOW) C="$YE" ;;
+            RED) C="$RD" ;;
+            *) C="$DM" ;;
+        esac
+        CELL="Temperature: ${SSD_TEMP[$i]}°C"
+        printf '%s%-*s%s' "$C" "$((SSD_WIDTHS[$i] + 1))" "$CELL" "$R"
+    done
+    printf '\n'
+
+    # Capacity
+    for i in 0 1 2 3; do
+        printf '%-*s' "${SSD_WIDTHS[$i]}" "Capacity: ${DISK_CAPACITY[$i]}"
+    done
+    printf '\n'
+
+    # Reallocated sectors
+    for i in 0 1 2 3; do
+        case "${SSD_REALLOC_STATUS[$i]}" in
+            GREEN) C="$GR" ;;
+            YELLOW) C="$YE" ;;
+            RED) C="$RD" ;;
+            *) C="$DM" ;;
+        esac
+        CELL="Reallocated: ${SSD_REALLOC[$i]}"
+        printf '%s%-*s%s' "$C" "${SSD_WIDTHS[$i]}" "$CELL" "$R"
+    done
+    printf '\n'
+
+    # Uncorrectable errors
+    for i in 0 1 2 3; do
+        case "${SSD_UNCORR_STATUS[$i]}" in
+            GREEN) C="$GR" ;;
+            YELLOW) C="$YE" ;;
+            RED) C="$RD" ;;
+            *) C="$DM" ;;
+        esac
+        CELL="Uncorrectable: ${SSD_UNCORR[$i]}"
+        printf '%s%-*s%s' "$C" "${SSD_WIDTHS[$i]}" "$CELL" "$R"
+    done
+    printf '\n'
+
+    printf '%*s\n' "$COLS" '' | tr ' ' '-'
+    printf "${CY}${B}SERVICES & SECURITY${R}\n"
+
+    SERVICE_WIDTH=$(( COLS / 4 ))
+    SERVICE_REM=$(( COLS % 4 ))
+    SERVICE_WIDTHS=()
+    for i in 0 1 2 3; do
+        SERVICE_WIDTHS[$i]=$(( SERVICE_WIDTH + (i < SERVICE_REM ? 1 : 0) ))
+    done
+
+    printf "${B}CONNECTIVITY & SERVICES${R}\n"
+    SERVICE_NAMES=("Bitcoin" "SSH" "RDP" "Firewall")
+    SERVICE_STATES=("$BTCHEALTH" "$SSHHEALTH" "$RDPHEALTH" "$FWHEALTH")
+
+    for i in 0 1 2 3; do
+        printf '%-*s' "${SERVICE_WIDTHS[$i]}" "${SERVICE_NAMES[$i]}"
+    done
+    printf '\n'
+
+    for i in 0 1 2 3; do
+        case "${SERVICE_STATES[$i]}" in
+            GREEN) C="$GR" ;;
+            YELLOW) C="$YE" ;;
+            RED) C="$RD" ;;
+            *) C="$DM" ;;
+        esac
+        printf '%s%-*s%s' "$C" "${SERVICE_WIDTHS[$i]}" "${SERVICE_STATES[$i]}" "$R"
+    done
+    printf '\n'
+
+    printf '\n'
+    printf "${B}SYSTEM RESOURCES${R}\n"
+    RESOURCE_NAMES=("CPU temperature" "RAM" "Storage pool" "Autostart")
+    RESOURCE_STATES=("$CPUHEALTH" "$RAMHEALTH" "$POOLHEALTH" "$BTCENABLE")
+
+    for i in 0 1 2 3; do
+        printf '%-*s' "${SERVICE_WIDTHS[$i]}" "${RESOURCE_NAMES[$i]}"
+    done
+    printf '\n'
+
+    for i in 0 1 2 3; do
+        case "${RESOURCE_STATES[$i]}" in
+            GREEN|active|enabled) C="$GR" ;;
+            YELLOW) C="$YE" ;;
+            RED|inactive|disabled|failed) C="$RD" ;;
+            *) C="$DM" ;;
+        esac
+        printf '%s%-*s%s' "$C" "${SERVICE_WIDTHS[$i]}" "${RESOURCE_STATES[$i]}" "$R"
+    done
+    printf '\n'
+
+    printf '%*s\n' "$COLS" '' | tr ' ' '-'
+    printf "${CY}${B}MEMPOOL HISTORY • LAST 20 MINUTES${R}\n"
+    if (( BTC_ONLINE )); then
+        draw_history_numbers
+    else
+        printf '%sNO I/O%s\n' "$RD" "$R"
+    fi
+
+    printf '%*s\n' "$COLS" '' | tr ' ' '-'
+    printf "${CY} App developed by MrBitcoinNorway  •  aka Bjørn Kienholz Bjercke\n${R}"
+    printf "${CY} Copyright © 2026 Rett IT AS  •  Open Source  •  MIT License\n${R}"
+    printf ' Website: https://mrbitcoin.no   Version: %s   Refresh: %s sec   Exit: Ctrl+C\n' "$VERSION" "$REFRESH"
+
+    unset LEFT MID RIGHT SSD_STATUS SSD_TEMP SSD_REALLOC SSD_UNCORR
+    unset SSD_TEMP_STATUS SSD_REALLOC_STATUS SSD_UNCORR_STATUS DISK_CAPACITY
+    unset SERVICE_NAMES SERVICE_STATES RESOURCE_NAMES RESOURCE_STATES SERVICE_WIDTHS
+
+    sleep "$REFRESH"
+done

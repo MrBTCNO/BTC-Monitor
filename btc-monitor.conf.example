@@ -1,0 +1,27 @@
+# ============================================================
+# BTC Monitor - Example Configuration
+# Copy this file to btc-monitor.conf and edit for your system.
+# ============================================================
+
+# Bitcoin Core
+CLI="/usr/local/bin/bitcoin-cli"
+CONF="/etc/bitcoin/bitcoin.conf"
+DATA="/mnt/storage/bitcoin"
+BITCOIN_USER="bitcoin"
+
+# Storage pool
+STORAGE="/mnt/storage"
+DISK_MOUNT_BASE="/mnt"
+DISKS=(disk01 disk02 disk03 disk04)
+
+# SSD devices
+# Replace these examples with your own device paths.
+DEVICES=(
+    /dev/disk/by-id/REPLACE_WITH_SSD_01
+    /dev/disk/by-id/REPLACE_WITH_SSD_02
+    /dev/disk/by-id/REPLACE_WITH_SSD_03
+    /dev/disk/by-id/REPLACE_WITH_SSD_04
+)
+
+# Dashboard
+REFRESH=20
