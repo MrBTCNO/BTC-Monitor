@@ -148,18 +148,18 @@ cpu_read() {
     CPU_IDLE=$((i+w))
 }
 
+PREV_CPU_TOTAL=""
+PREV_CPU_IDLE=""
 get_cpu_usage() {
     cpu_read
-    OLD_TOTAL=$CPU_TOTAL
-    OLD_IDLE=$CPU_IDLE
-    sleep 1
-    cpu_read
-
-    DT=$((CPU_TOTAL-OLD_TOTAL))
-    DI=$((CPU_IDLE-OLD_IDLE))
     CPU=0
-
-    (( DT > 0 )) && CPU=$((100*(DT-DI)/DT))
+    if [[ -n "$PREV_CPU_TOTAL" ]]; then
+        DT=$((CPU_TOTAL-PREV_CPU_TOTAL))
+        DI=$((CPU_IDLE-PREV_CPU_IDLE))
+        (( DT > 0 )) && CPU=$((100*(DT-DI)/DT))
+    fi
+    PREV_CPU_TOTAL=$CPU_TOTAL
+    PREV_CPU_IDLE=$CPU_IDLE
 }
 
 check_ssd() {
@@ -168,9 +168,14 @@ check_ssd() {
 
     json=$(sudo smartctl -j -H -A -d sat "$dev" 2>/dev/null)
 
-    # An unavailable drive or unreadable SMART response is a critical condition.
-    if [[ -z "$json" ]] || ! jq -e '.ata_smart_attributes.table' >/dev/null 2>&1 <<< "$json"; then
+    # A missing device is critical; unreadable SMART data on an existing
+    # device is UNKNOWN rather than a fabricated drive failure.
+    if [[ ! -b "$dev" ]]; then
         echo "RED|n/a|n/a|n/a|RED|UNKNOWN|UNKNOWN"
+        return
+    fi
+    if [[ -z "$json" ]] || ! jq -e '.ata_smart_attributes.table | type == "array"' >/dev/null 2>&1 <<< "$json"; then
+        echo "UNKNOWN|n/a|n/a|n/a|UNKNOWN|UNKNOWN|UNKNOWN"
         return
     fi
 
@@ -232,7 +237,7 @@ severity() {
         GREEN) echo 0 ;;
         YELLOW) echo 1 ;;
         RED) echo 2 ;;
-        *) echo 2 ;;
+        *) echo 0 ;;
     esac
 }
 
@@ -282,6 +287,8 @@ while true; do
         PRUNED=$(jq -r '.pruned' <<< "$CHAIN")
 
         CHAIN_NAME=$(jq -r '.chain // "unknown"' <<< "$CHAIN")
+        CORE_VERSION=$(rpc getnetworkinfo | jq -r '.subversion // "Unknown"')
+        if [[ "$PRUNED" == "true" ]]; then ARCHIVE_LABEL="NO (pruned)"; else ARCHIVE_LABEL="YES"; fi
         case "$CHAIN_NAME" in
             main)
                 NETWORK_LABEL="BITCOIN MAINNET"
@@ -339,6 +346,8 @@ while true; do
         IBD="false"
         SIZE="NO I/O"
         PRUNED="NO I/O"
+        CORE_VERSION="Unknown"
+        ARCHIVE_LABEL="UNKNOWN"
 
         PEERS="NO I/O"
         IN="NO I/O"
@@ -447,7 +456,8 @@ while true; do
     # Overall health
     OVERALL="GREEN"
 
-    for state in "$BTCHEALTH" "$CPUHEALTH" "$RAMHEALTH" "$POOLHEALTH" "$SSHHEALTH" "$RDPHEALTH" "$FWHEALTH"; do
+    # Remote access and firewall states stay visible but do not affect node/server health.
+    for state in "$BTCHEALTH" "$CPUHEALTH" "$RAMHEALTH" "$POOLHEALTH"; do
         if (( $(severity "$state") > $(severity "$OVERALL") )); then
             OVERALL="$state"
         fi
@@ -466,8 +476,8 @@ while true; do
 
     # Dynamic terminal layout
     COLS=$(tput cols 2>/dev/null || echo 140)
-    (( COLS < 100 )) && COLS=100
-    PANEL=$(( (COLS - 6) / 3 ))
+    (( COLS < 40 )) && COLS=40
+    if (( COLS >= 120 )); then LAYOUT="TWO"; PANEL=$(( (COLS - 3) / 2 )); else LAYOUT="ONE"; PANEL=$COLS; fi
     SSDW=$(( COLS / 4 ))
     REM=$(( COLS % 4 ))
 
@@ -491,7 +501,7 @@ while true; do
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
 
     LEFT=(
-        "BITCOIN CORE 32.1"
+        "BITCOIN CORE ${CORE_VERSION}"
         "Network: $NETWORK_LABEL"
         "Height: $BLOCK"
         "Headers: $HEADERS"
@@ -500,7 +510,7 @@ while true; do
         "Downloaded: $(human "$RX")"
         "Uploaded: $(human "$TX")"
         "Chain data: $(human "$SIZE")"
-        "Archival mode: YES"
+        "Archival mode: $ARCHIVE_LABEL"
     )
 
     MID=(
