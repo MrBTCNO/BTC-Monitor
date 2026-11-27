@@ -2,12 +2,12 @@
 
 # ============================================================
 # MrBitcoinNorway Bitcoin Node Monitor
-# Version: 1.1.0
+# Version: 1.1.1
 # Developer: MrBitcoinNorway
 # Website: https://mrbitcoin.no
 # ============================================================
 
-VERSION="1.1.0"
+VERSION="1.1.1"
 
 # Locate configuration
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,8 +25,9 @@ fi
 
 # Load trusted local configuration
 source "$CONFIG_FILE"
+REFRESH="${REFRESH:-15}"
 
-for setting in CLI CONF DATA BITCOIN_USER STORAGE DISK_MOUNT_BASE REFRESH; do
+for setting in CLI CONF DATA BITCOIN_USER STORAGE DISK_MOUNT_BASE; do
     if [[ -z "${!setting:-}" ]]; then
         echo "ERROR: Missing configuration setting: $setting"
         exit 1
@@ -163,51 +164,69 @@ get_cpu_usage() {
 
 check_ssd() {
     local dev="$1" json passed temp realloc uncorrect status
-    local temp_status realloc_status uncorrect_status
+    local temp_status realloc_status uncorrect_status unknown=0
 
     json=$(sudo smartctl -j -H -A -d sat "$dev" 2>/dev/null)
 
+    # An unavailable drive or unreadable SMART response is a critical condition.
     if [[ -z "$json" ]] || ! jq -e '.ata_smart_attributes.table' >/dev/null 2>&1 <<< "$json"; then
-        echo "RED|n/a|n/a|n/a|RED|RED|RED"
+        echo "RED|n/a|n/a|n/a|RED|UNKNOWN|UNKNOWN"
         return
     fi
 
     passed=$(jq -r '.smart_status.passed // "unknown"' <<< "$json")
     temp=$(jq -r '.temperature.current // empty' <<< "$json")
-    realloc=$(jq -r '[.ata_smart_attributes.table[] | select(.id==5) | .raw.value][0] // 0' <<< "$json")
-    uncorrect=$(jq -r '[.ata_smart_attributes.table[] | select(.id==187) | .raw.value][0] // 0' <<< "$json")
+    realloc=$(jq -r '[.ata_smart_attributes.table[] | select(.id==5) | .raw.value][0] // empty' <<< "$json")
+    uncorrect=$(jq -r '[.ata_smart_attributes.table[] | select(.id==187) | .raw.value][0] // empty' <<< "$json")
 
     status="GREEN"
     temp_status="GREEN"
     realloc_status="GREEN"
     uncorrect_status="GREEN"
 
-    [[ "$passed" == "false" ]] && status="RED"
+    if [[ "$passed" == "false" ]]; then
+        status="RED"
+    elif [[ "$passed" != "true" ]]; then
+        unknown=1
+    fi
 
     if [[ "$temp" =~ ^[0-9]+$ ]]; then
         (( temp >= 60 )) && temp_status="RED"
         (( temp >= 50 && temp < 60 )) && temp_status="YELLOW"
     else
-        temp_status="RED"
+        temp="n/a"
+        temp_status="UNKNOWN"
+        unknown=1
     fi
 
-    [[ "$realloc" =~ ^[0-9]+$ ]] || realloc=0
-    [[ "$uncorrect" =~ ^[0-9]+$ ]] || uncorrect=0
+    if [[ "$realloc" =~ ^[0-9]+$ ]]; then
+        (( realloc > 0 )) && realloc_status="YELLOW"
+    else
+        realloc="n/a"
+        realloc_status="UNKNOWN"
+        unknown=1
+    fi
 
-    (( realloc > 0 )) && realloc_status="YELLOW"
-    (( uncorrect > 0 )) && uncorrect_status="YELLOW"
+    if [[ "$uncorrect" =~ ^[0-9]+$ ]]; then
+        (( uncorrect >= 10 )) && uncorrect_status="YELLOW"
+    else
+        uncorrect="n/a"
+        uncorrect_status="UNKNOWN"
+        unknown=1
+    fi
 
     if [[ "$status" != "RED" ]]; then
         if [[ "$temp_status" == "RED" ]]; then
             status="RED"
         elif [[ "$temp_status" == "YELLOW" || "$realloc_status" == "YELLOW" || "$uncorrect_status" == "YELLOW" ]]; then
             status="YELLOW"
+        elif (( unknown )); then
+            status="UNKNOWN"
         fi
     fi
 
-    echo "$status|${temp:-n/a}|$realloc|$uncorrect|$temp_status|$realloc_status|$uncorrect_status"
+    echo "$status|$temp|$realloc|$uncorrect|$temp_status|$realloc_status|$uncorrect_status"
 }
-
 severity() {
     case "$1" in
         GREEN) echo 0 ;;
