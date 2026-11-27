@@ -572,46 +572,32 @@ while true; do
         SYNC_COLOR="$RD"
     fi
 
-    for i in {0..12}; do
-        if (( i == 1 )); then
-            printf 'Network: '
-            printf '%s%s%s' "$NETWORK_COLOR" "$NETWORK_LABEL" "$R"
-            printf '%*s │ ' "$(( PANEL - 9 - ${#NETWORK_LABEL} ))" ''
-            print_panel_cell "${MID[$i]}" "$PANEL"
-            printf ' │ '
-            print_panel_cell "${RIGHT[$i]}" "$PANEL"
-            printf '\n'
-        elif (( i == 4 )); then
-            printf 'Sync: '
-            printf '%s%s%s' "$SYNC_COLOR" "$SYNC_VALUE" "$R"
-            printf '%*s │ ' "$(( PANEL - 6 - ${#SYNC_VALUE} ))" ''
-            print_panel_cell "${MID[$i]}" "$PANEL"
-            printf ' │ '
-            print_panel_cell "${RIGHT[$i]}" "$PANEL"
-            printf '\n'
-        elif (( i == 10 )); then
-            printf 'Internal IP: '
-            printf '%s%s%s' "$INTERNAL_IP_COLOR" "$INTERNAL_IP" "$R"
-            printf '%*s │ %-*.*s │ %-*.*s\n' \
-                "$(( PANEL - 13 - ${#INTERNAL_IP} ))" '' \
-                "$PANEL" "$PANEL" "${MID[$i]}" \
-                "$PANEL" "$PANEL" "${RIGHT[$i]}"
-        elif (( i == 11 )); then
-            printf 'Public IP: '
-            printf '%s%s%s' "$PUBLIC_IP_COLOR" "$PUBLIC_IP" "$R"
-            printf '%*s │ %-*.*s │ %-*.*s\n' \
-                "$(( PANEL - 11 - ${#PUBLIC_IP} ))" '' \
-                "$PANEL" "$PANEL" "${MID[$i]}" \
-                "$PANEL" "$PANEL" "${RIGHT[$i]}"
-        else
-            print_panel_cell "${LEFT[$i]}" "$PANEL"
-            printf ' │ '
-            print_panel_cell "${MID[$i]}" "$PANEL"
-            printf ' │ '
-            print_panel_cell "${RIGHT[$i]}" "$PANEL"
-            printf '\n'
-        fi
-    done
+    LEFT[4]="Sync: $SYNC_VALUE"
+    LEFT[10]="Internal IP: $INTERNAL_IP"
+    LEFT[11]="Public IP: $PUBLIC_IP"
+
+    if [[ "$LAYOUT" == "TWO" ]]; then
+        printf "%s%-*s │ %-*s%s\n" "$CY$B" "$PANEL" "BLOCKCHAIN & NETWORK" "$PANEL" "MEMPOOL & FEES" "$R"
+        for i in {0..9}; do
+            printf '%-*.*s │ %-*.*s\n' "$PANEL" "$PANEL" "${LEFT[$i]:-}" "$PANEL" "$PANEL" "${MID[$i]:-}"
+        done
+        printf '%*s\n' "$COLS" '' | tr ' ' '-'
+        printf "%sSYSTEM HEALTH & RESOURCES%s\n" "$CY$B" "$R"
+        for item in "${RIGHT[@]}"; do
+            printf '%-*.*s\n' "$COLS" "$COLS" "$item"
+        done
+        printf '%-*.*s\n' "$COLS" "$COLS" "Interface: $IFACE  Internal IP: $INTERNAL_IP  Public IP: $PUBLIC_IP"
+    else
+        printf "%sBLOCKCHAIN & NETWORK%s\n" "$CY$B" "$R"
+        for i in {0..9}; do printf '%-*.*s\n' "$COLS" "$COLS" "${LEFT[$i]:-}"; done
+        printf '%*s\n' "$COLS" '' | tr ' ' '-'
+        printf "%sMEMPOOL & FEES%s\n" "$CY$B" "$R"
+        for item in "${MID[@]}"; do printf '%-*.*s\n' "$COLS" "$COLS" "$item"; done
+        printf '%*s\n' "$COLS" '' | tr ' ' '-'
+        printf "%sSYSTEM HEALTH & RESOURCES%s\n" "$CY$B" "$R"
+        for item in "${RIGHT[@]}"; do printf '%-*.*s\n' "$COLS" "$COLS" "$item"; done
+        printf '%-*.*s\n' "$COLS" "$COLS" "Interface: $IFACE  Internal IP: $INTERNAL_IP  Public IP: $PUBLIC_IP"
+    fi
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
     printf "${B}${CY}FOUR-DISK STORAGE HEALTH${R}\n"
