@@ -287,7 +287,7 @@ while true; do
         PRUNED=$(jq -r '.pruned' <<< "$CHAIN")
 
         CHAIN_NAME=$(jq -r '.chain // "unknown"' <<< "$CHAIN")
-        CORE_VERSION=$(rpc getnetworkinfo | jq -r '.subversion // "Unknown"')
+        CORE_VERSION=$(jq -r '.subversion // "Unknown"' <<< "$NET")
         if [[ "$PRUNED" == "true" ]]; then ARCHIVE_LABEL="NO (pruned)"; else ARCHIVE_LABEL="YES"; fi
         case "$CHAIN_NAME" in
             main)
