@@ -645,7 +645,7 @@ while true; do
     CPU_COL=("CPU usage: ${CPU}%" "CPU temp: ${TEMP} C" "Load: $LOAD1 / $LOAD5")
     RAM_COL=("RAM usage: ${MEMPCT}%" "RAM used: $(human "$MEMUSED")" "RAM total: $(human "$MEMTOTAL")")
     POOL_COL=("Pool used: $(human "$POOL_USED")" "Pool free: $(human "$POOL_FREE")" "Pool total: $(human "$POOL_TOTAL")")
-    NET_INFO="Interface: $IFACE  Internal IP: $INTERNAL_IP  Public IP: $PUBLIC_IP"
+    NET_COL=("Interface: $IFACE" "Internal IP: $INTERNAL_IP" "Public IP: $PUBLIC_IP")
     NET_DOWN="Approx. Downloaded: $(human_bytes "$RX_DELTA") (last $NET_WINDOW)"
     NET_UP="Approx. Uploaded: $(human_bytes "$TX_DELTA") (last $NET_WINDOW)"
 
@@ -657,31 +657,33 @@ while true; do
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${CPU_COL[0]}" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${RAM_COL[0]}" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${POOL_COL[0]}" \
-            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" ""
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${NET_COL[0]}"
         printf '%-*.*s %-*.*s %-*.*s %-*.*s\n' \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${CPU_COL[1]}" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${RAM_COL[1]}" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${POOL_COL[1]}" \
-            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" ""
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${NET_COL[1]}"
         printf '%-*.*s %-*.*s %-*.*s %-*.*s\n' \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${CPU_COL[2]}" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${RAM_COL[2]}" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${POOL_COL[2]}" \
-            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" ""
-        printf '%-*.*s\n' "$COLS" "$COLS" "$NET_INFO"
-        TRAFFIC_WIDTH=$(( (COLS - 2) / 3 ))
-        printf "%s%-*s%s %-*.*s %-*.*s\n" \
-            "$CY$B" "$TRAFFIC_WIDTH" "Received & Transmitted" "$R" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${NET_COL[2]}"
+    else
+        for item in "${CPU_COL[@]}" "${RAM_COL[@]}" "${POOL_COL[@]}" "${NET_COL[@]}"; do
+            printf '%-*.*s\n' "$COLS" "$COLS" "$item"
+        done
+    fi
+
+    printf '%*s\n' "$COLS" '' | tr ' ' '-'
+    printf "%sRECEIVED & TRANSMITTED%s\n" "$CY$B" "$R"
+    if [[ "$LAYOUT" == "WIDE" ]]; then
+        TRAFFIC_WIDTH=$(( (COLS - 1) / 2 ))
+        printf '%-*.*s %-*.*s\n' \
             "$TRAFFIC_WIDTH" "$TRAFFIC_WIDTH" "$NET_DOWN" \
             "$TRAFFIC_WIDTH" "$TRAFFIC_WIDTH" "$NET_UP"
     else
-        for item in "${CPU_COL[@]}" "${RAM_COL[@]}" "${POOL_COL[@]}"; do
-            printf '%-*.*s\n' "$COLS" "$COLS" "$item"
-        done
-        printf "%sReceived & Transmitted%s\n" "$CY$B" "$R"
         printf '%-*.*s\n' "$COLS" "$COLS" "$NET_DOWN"
         printf '%-*.*s\n' "$COLS" "$COLS" "$NET_UP"
-        printf '%-*.*s\n' "$COLS" "$COLS" "$NET_INFO"
     fi
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
