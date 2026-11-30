@@ -494,12 +494,6 @@ while true; do
     printf '\n'
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
 
-    printf "${CY}${B}%-*s │ %-*s │ %-*s${R}\n" \
-        "$PANEL" "BLOCKCHAIN & NETWORK" \
-        "$PANEL" "MEMPOOL & FEES" \
-        "$PANEL" "SYSTEM HEALTH"
-    printf '%*s\n' "$COLS" '' | tr ' ' '-'
-
     LEFT=(
         "BITCOIN CORE ${CORE_VERSION}"
         "Network: $NETWORK_LABEL"
