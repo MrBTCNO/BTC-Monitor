@@ -603,8 +603,8 @@ while true; do
     [[ "$POOL_FREE" =~ ^[0-9]+$ ]] || POOL_FREE=0
 
     CPU_COL=("CPU usage: ${CPU}%" "CPU temp: ${TEMP} C" "Load: $LOAD1 / $LOAD5")
-    RAM_COL=("RAM used: $(human "$MEMUSED")" "RAM total: $(human "$MEMTOTAL")" "RAM usage: ${MEMPCT}%")
-    POOL_COL=("Pool total: $(human "$POOL_TOTAL")" "Pool used: $(human "$POOL_USED")" "Pool free: $(human "$POOL_FREE")")
+    RAM_COL=("RAM usage: ${MEMPCT}%" "RAM used: $(human "$MEMUSED")" "RAM total: $(human "$MEMTOTAL")")
+    POOL_COL=("Pool used: $(human "$POOL_USED")" "Pool free: $(human "$POOL_FREE")" "Pool total: $(human "$POOL_TOTAL")")
     NET_COL=("Interface: $IFACE" "Internal IP: $INTERNAL_IP" "Public IP: $PUBLIC_IP" "Net RX: $(human "$RXNET")" "Net TX: $(human "$TXNET")")
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
