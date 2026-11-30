@@ -608,6 +608,7 @@ while true; do
     NET_COL=("Interface: $IFACE" "Internal IP: $INTERNAL_IP" "Public IP: $PUBLIC_IP" "Net RX: $(human "$RXNET")" "Net TX: $(human "$TXNET")")
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
+    printf "%sSYSTEM HEALTH & RESOURCES%s\n" "$CY$B" "$R"
     if [[ "$LAYOUT" == "WIDE" ]]; then
         RESOURCE_WIDTH=$(( (COLS - 3) / 4 ))
         printf '%-*.*s %-*.*s %-*.*s %-*.*s\n' \
