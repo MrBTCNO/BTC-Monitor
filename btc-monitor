@@ -477,7 +477,7 @@ while true; do
     # Dynamic terminal layout
     COLS=$(tput cols 2>/dev/null || echo 140)
     (( COLS < 40 )) && COLS=40
-    if (( COLS >= 120 )); then LAYOUT="TWO"; PANEL=$(( (COLS - 3) / 2 )); else LAYOUT="ONE"; PANEL=$COLS; fi
+    if (( COLS >= 120 )); then LAYOUT="WIDE"; PANEL=$(( (COLS - 4) / 3 )); else LAYOUT="ONE"; PANEL=$COLS; fi
     SSDW=$(( COLS / 4 ))
     REM=$(( COLS % 4 ))
 
@@ -573,20 +573,17 @@ while true; do
     fi
 
     LEFT[4]="Sync: $SYNC_VALUE"
-    LEFT[10]="Internal IP: $INTERNAL_IP"
-    LEFT[11]="Public IP: $PUBLIC_IP"
 
-    if [[ "$LAYOUT" == "TWO" ]]; then
-        printf "%s%-*s │ %-*s%s\n" "$CY$B" "$PANEL" "BLOCKCHAIN & NETWORK" "$PANEL" "MEMPOOL & FEES" "$R"
+    # Keep the three information panels compact on wide terminals.
+    mapfile -t HISTORY_LINES < <(draw_history_numbers)
+    if [[ "$LAYOUT" == "WIDE" ]]; then
+        printf "%s%-*s │ %-*s │ %-*s%s\n" "$CY$B" "$PANEL" "BLOCKCHAIN & NETWORK" "$PANEL" "MEMPOOL & FEES" "$PANEL" "MEMPOOL HISTORY" "$R"
         for i in {0..9}; do
-            printf '%-*.*s │ %-*.*s\n' "$PANEL" "$PANEL" "${LEFT[$i]:-}" "$PANEL" "$PANEL" "${MID[$i]:-}"
+            printf '%-*.*s │ %-*.*s │ %-*.*s\n' \
+                "$PANEL" "$PANEL" "${LEFT[$i]:-}" \
+                "$PANEL" "$PANEL" "${MID[$i]:-}" \
+                "$PANEL" "$PANEL" "${HISTORY_LINES[$i]:-}"
         done
-        printf '%*s\n' "$COLS" '' | tr ' ' '-'
-        printf "%sSYSTEM HEALTH & RESOURCES%s\n" "$CY$B" "$R"
-        for item in "${RIGHT[@]}"; do
-            printf '%-*.*s\n' "$COLS" "$COLS" "$item"
-        done
-        printf '%-*.*s\n' "$COLS" "$COLS" "Interface: $IFACE  Internal IP: $INTERNAL_IP  Public IP: $PUBLIC_IP"
     else
         printf "%sBLOCKCHAIN & NETWORK%s\n" "$CY$B" "$R"
         for i in {0..9}; do printf '%-*.*s\n' "$COLS" "$COLS" "${LEFT[$i]:-}"; done
@@ -594,9 +591,53 @@ while true; do
         printf "%sMEMPOOL & FEES%s\n" "$CY$B" "$R"
         for item in "${MID[@]}"; do printf '%-*.*s\n' "$COLS" "$COLS" "$item"; done
         printf '%*s\n' "$COLS" '' | tr ' ' '-'
+        printf "%sMEMPOOL HISTORY • LAST 20 MINUTES%s\n" "$CY$B" "$R"
+        for item in "${HISTORY_LINES[@]}"; do printf '%-*.*s\n' "$COLS" "$COLS" "$item"; done
+    fi
+
+    # Four compact resource groups: CPU, memory, storage pool and network.
+    read -r POOL_TOTAL POOL_USED POOL_FREE < <(
+        df -B1 --output=size,used,avail "$STORAGE" 2>/dev/null |
+        awk 'NR==2 {print $1,$2,$3}'
+    )
+    [[ "$POOL_TOTAL" =~ ^[0-9]+$ ]] || POOL_TOTAL=0
+    [[ "$POOL_USED" =~ ^[0-9]+$ ]] || POOL_USED=0
+    [[ "$POOL_FREE" =~ ^[0-9]+$ ]] || POOL_FREE=0
+
+    CPU_COL=("CPU usage: ${CPU}%" "CPU temp: ${TEMP} C" "Load: $LOAD1 / $LOAD5")
+    RAM_COL=("RAM used: $(human "$MEMUSED")" "RAM total: $(human "$MEMTOTAL")" "RAM usage: ${MEMPCT}%")
+    POOL_COL=("Pool total: $(human "$POOL_TOTAL")" "Pool used: $(human "$POOL_USED")" "Pool free: $(human "$POOL_FREE")")
+    NET_COL=("Interface: $IFACE" "Internal IP: $INTERNAL_IP" "Public IP: $PUBLIC_IP" "Net RX: $(human "$RXNET")" "Net TX: $(human "$TXNET")")
+
+    printf '%*s\n' "$COLS" '' | tr ' ' '-'
+    if [[ "$LAYOUT" == "WIDE" ]]; then
+        RESOURCE_WIDTH=$(( COLS / 4 ))
+        printf '%-*.*s %-*.*s %-*.*s %-*.*s\n' \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${CPU_COL[0]}" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${RAM_COL[0]}" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${POOL_COL[0]}" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${NET_COL[0]}"
+        printf '%-*.*s %-*.*s %-*.*s %-*.*s\n' \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${CPU_COL[1]}" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${RAM_COL[1]}" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${POOL_COL[1]}" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${NET_COL[1]}"
+        printf '%-*.*s %-*.*s %-*.*s %-*.*s\n' \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${CPU_COL[2]}" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${RAM_COL[2]}" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${POOL_COL[2]}" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${NET_COL[2]}"
+        printf '%-*.*s %-*.*s %-*.*s\n' \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${NET_COL[3]}"
+        printf '%-*.*s\n' "$COLS" "$COLS" "${NET_COL[4]}"
+    else
         printf "%sSYSTEM HEALTH & RESOURCES%s\n" "$CY$B" "$R"
-        for item in "${RIGHT[@]}"; do printf '%-*.*s\n' "$COLS" "$COLS" "$item"; done
-        printf '%-*.*s\n' "$COLS" "$COLS" "Interface: $IFACE  Internal IP: $INTERNAL_IP  Public IP: $PUBLIC_IP"
+        for item in "${CPU_COL[@]}" "${RAM_COL[@]}" "${POOL_COL[@]}" "${NET_COL[@]}"; do
+            printf '%-*.*s\n' "$COLS" "$COLS" "$item"
+        done
     fi
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
