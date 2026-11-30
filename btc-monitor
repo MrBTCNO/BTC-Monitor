@@ -2,12 +2,12 @@
 
 # ============================================================
 # MrBitcoinNorway Bitcoin Node Monitor
-# Version: 1.1.0
+# Version: 1.1.1
 # Developer: MrBitcoinNorway
 # Website: https://mrbitcoin.no
 # ============================================================
 
-VERSION="1.1.0"
+VERSION="1.1.1"
 
 # Locate configuration
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,8 +25,9 @@ fi
 
 # Load trusted local configuration
 source "$CONFIG_FILE"
+REFRESH="${REFRESH:-15}"
 
-for setting in CLI CONF DATA BITCOIN_USER STORAGE DISK_MOUNT_BASE REFRESH; do
+for setting in CLI CONF DATA BITCOIN_USER STORAGE DISK_MOUNT_BASE; do
     if [[ -z "${!setting:-}" ]]; then
         echo "ERROR: Missing configuration setting: $setting"
         exit 1
@@ -53,6 +54,7 @@ fi
 HISTDIR="$HOME/.local/state/btc-monitor"
 HISTORY="$HISTDIR/mempool.csv"
 mkdir -p "$HISTDIR"
+NET_HISTORY="$HISTDIR/network.csv"
 
 R=$'\033[0m'
 B=$'\033[1m'
@@ -73,6 +75,10 @@ human() {
         return
     fi
     numfmt --to=iec "${1:-0}" 2>/dev/null || echo "n/a"
+}
+
+human_bytes() {
+    numfmt --to=iec --suffix=B "${1:-0}" 2>/dev/null || echo "n/a"
 }
 
 print_panel_cell() {
@@ -147,73 +153,96 @@ cpu_read() {
     CPU_IDLE=$((i+w))
 }
 
+PREV_CPU_TOTAL=""
+PREV_CPU_IDLE=""
 get_cpu_usage() {
     cpu_read
-    OLD_TOTAL=$CPU_TOTAL
-    OLD_IDLE=$CPU_IDLE
-    sleep 1
-    cpu_read
-
-    DT=$((CPU_TOTAL-OLD_TOTAL))
-    DI=$((CPU_IDLE-OLD_IDLE))
     CPU=0
-
-    (( DT > 0 )) && CPU=$((100*(DT-DI)/DT))
+    if [[ -n "$PREV_CPU_TOTAL" ]]; then
+        DT=$((CPU_TOTAL-PREV_CPU_TOTAL))
+        DI=$((CPU_IDLE-PREV_CPU_IDLE))
+        (( DT > 0 )) && CPU=$((100*(DT-DI)/DT))
+    fi
+    PREV_CPU_TOTAL=$CPU_TOTAL
+    PREV_CPU_IDLE=$CPU_IDLE
 }
 
 check_ssd() {
     local dev="$1" json passed temp realloc uncorrect status
-    local temp_status realloc_status uncorrect_status
+    local temp_status realloc_status uncorrect_status unknown=0
 
     json=$(sudo smartctl -j -H -A -d sat "$dev" 2>/dev/null)
 
-    if [[ -z "$json" ]] || ! jq -e '.ata_smart_attributes.table' >/dev/null 2>&1 <<< "$json"; then
-        echo "RED|n/a|n/a|n/a|RED|RED|RED"
+    # A missing device is critical; unreadable SMART data on an existing
+    # device is UNKNOWN rather than a fabricated drive failure.
+    if [[ ! -b "$dev" ]]; then
+        echo "RED|n/a|n/a|n/a|RED|UNKNOWN|UNKNOWN"
+        return
+    fi
+    if [[ -z "$json" ]] || ! jq -e '.ata_smart_attributes.table | type == "array"' >/dev/null 2>&1 <<< "$json"; then
+        echo "UNKNOWN|n/a|n/a|n/a|UNKNOWN|UNKNOWN|UNKNOWN"
         return
     fi
 
     passed=$(jq -r '.smart_status.passed // "unknown"' <<< "$json")
     temp=$(jq -r '.temperature.current // empty' <<< "$json")
-    realloc=$(jq -r '[.ata_smart_attributes.table[] | select(.id==5) | .raw.value][0] // 0' <<< "$json")
-    uncorrect=$(jq -r '[.ata_smart_attributes.table[] | select(.id==187) | .raw.value][0] // 0' <<< "$json")
+    realloc=$(jq -r '[.ata_smart_attributes.table[] | select(.id==5) | .raw.value][0] // empty' <<< "$json")
+    uncorrect=$(jq -r '[.ata_smart_attributes.table[] | select(.id==187) | .raw.value][0] // empty' <<< "$json")
 
     status="GREEN"
     temp_status="GREEN"
     realloc_status="GREEN"
     uncorrect_status="GREEN"
 
-    [[ "$passed" == "false" ]] && status="RED"
+    if [[ "$passed" == "false" ]]; then
+        status="RED"
+    elif [[ "$passed" != "true" ]]; then
+        unknown=1
+    fi
 
     if [[ "$temp" =~ ^[0-9]+$ ]]; then
         (( temp >= 60 )) && temp_status="RED"
         (( temp >= 50 && temp < 60 )) && temp_status="YELLOW"
     else
-        temp_status="RED"
+        temp="n/a"
+        temp_status="UNKNOWN"
+        unknown=1
     fi
 
-    [[ "$realloc" =~ ^[0-9]+$ ]] || realloc=0
-    [[ "$uncorrect" =~ ^[0-9]+$ ]] || uncorrect=0
+    if [[ "$realloc" =~ ^[0-9]+$ ]]; then
+        (( realloc > 0 )) && realloc_status="YELLOW"
+    else
+        realloc="n/a"
+        realloc_status="UNKNOWN"
+        unknown=1
+    fi
 
-    (( realloc > 0 )) && realloc_status="YELLOW"
-    (( uncorrect > 0 )) && uncorrect_status="YELLOW"
+    if [[ "$uncorrect" =~ ^[0-9]+$ ]]; then
+        (( uncorrect >= 10 )) && uncorrect_status="YELLOW"
+    else
+        uncorrect="n/a"
+        uncorrect_status="UNKNOWN"
+        unknown=1
+    fi
 
     if [[ "$status" != "RED" ]]; then
         if [[ "$temp_status" == "RED" ]]; then
             status="RED"
         elif [[ "$temp_status" == "YELLOW" || "$realloc_status" == "YELLOW" || "$uncorrect_status" == "YELLOW" ]]; then
             status="YELLOW"
+        elif (( unknown )); then
+            status="UNKNOWN"
         fi
     fi
 
-    echo "$status|${temp:-n/a}|$realloc|$uncorrect|$temp_status|$realloc_status|$uncorrect_status"
+    echo "$status|$temp|$realloc|$uncorrect|$temp_status|$realloc_status|$uncorrect_status"
 }
-
 severity() {
     case "$1" in
         GREEN) echo 0 ;;
         YELLOW) echo 1 ;;
         RED) echo 2 ;;
-        *) echo 2 ;;
+        *) echo 0 ;;
     esac
 }
 
@@ -263,6 +292,8 @@ while true; do
         PRUNED=$(jq -r '.pruned' <<< "$CHAIN")
 
         CHAIN_NAME=$(jq -r '.chain // "unknown"' <<< "$CHAIN")
+        CORE_VERSION=$(jq -r '.subversion // "Unknown"' <<< "$NET")
+        if [[ "$PRUNED" == "true" ]]; then ARCHIVE_LABEL="NO (pruned)"; else ARCHIVE_LABEL="YES"; fi
         case "$CHAIN_NAME" in
             main)
                 NETWORK_LABEL="BITCOIN MAINNET"
@@ -320,6 +351,8 @@ while true; do
         IBD="false"
         SIZE="NO I/O"
         PRUNED="NO I/O"
+        CORE_VERSION="Unknown"
+        ARCHIVE_LABEL="UNKNOWN"
 
         PEERS="NO I/O"
         IN="NO I/O"
@@ -359,6 +392,41 @@ while true; do
 
     RXNET=$(cat "/sys/class/net/$IFACE/statistics/rx_bytes" 2>/dev/null || echo 0)
     TXNET=$(cat "/sys/class/net/$IFACE/statistics/tx_bytes" 2>/dev/null || echo 0)
+
+    # Keep seven days of interface counters so the displayed rate is a true
+    # rolling one-hour delta, including across monitor restarts.
+    NET_NOW=$(date +%s)
+    if [[ "$RXNET" =~ ^[0-9]+$ && "$TXNET" =~ ^[0-9]+$ ]]; then
+        printf '%s,%s,%s\n' "$NET_NOW" "$RXNET" "$TXNET" >> "$NET_HISTORY"
+        awk -F, -v cutoff="$((NET_NOW - 604800))" '$1 >= cutoff' "$NET_HISTORY" > "$NET_HISTORY.tmp"
+        mv "$NET_HISTORY.tmp" "$NET_HISTORY"
+
+        IFS='|' read -r RX_DELTA TX_DELTA NET_WINDOW < <(
+            awk -F, -v now="$NET_NOW" '
+                { ts[NR]=$1; rx[NR]=$2; tx[NR]=$3 }
+                END {
+                    if (NR < 1) { print "0|0|0m"; exit }
+                    target=now-3600
+                    base=1
+                    for (i=1; i<=NR; i++) {
+                        if (ts[i] <= target && ts[i] >= ts[base]) base=i
+                    }
+                    elapsed=now-ts[base]
+                    if (elapsed >= 3600) label="1h"
+                    else if (elapsed >= 60) label=int(elapsed/60) "m"
+                    else label="<1m"
+                    drx=rx[NR]-rx[base]
+                    dtx=tx[NR]-tx[base]
+                    if (drx < 0 || dtx < 0) { print "n/a|n/a|reset"; exit }
+                    printf "%.0f|%.0f|%s\n", drx, dtx, label
+                }
+            ' "$NET_HISTORY"
+        )
+    else
+        RX_DELTA="n/a"
+        TX_DELTA="n/a"
+        NET_WINDOW="unknown"
+    fi
 
     # Service health
     BTCSTATUS=$(systemctl is-active bitcoind 2>/dev/null)
@@ -428,7 +496,8 @@ while true; do
     # Overall health
     OVERALL="GREEN"
 
-    for state in "$BTCHEALTH" "$CPUHEALTH" "$RAMHEALTH" "$POOLHEALTH" "$SSHHEALTH" "$RDPHEALTH" "$FWHEALTH"; do
+    # Remote access and firewall states stay visible but do not affect node/server health.
+    for state in "$BTCHEALTH" "$CPUHEALTH" "$RAMHEALTH" "$POOLHEALTH"; do
         if (( $(severity "$state") > $(severity "$OVERALL") )); then
             OVERALL="$state"
         fi
@@ -447,8 +516,8 @@ while true; do
 
     # Dynamic terminal layout
     COLS=$(tput cols 2>/dev/null || echo 140)
-    (( COLS < 100 )) && COLS=100
-    PANEL=$(( (COLS - 6) / 3 ))
+    (( COLS < 40 )) && COLS=40
+    if (( COLS >= 120 )); then LAYOUT="WIDE"; PANEL=$(( (COLS - 6) / 3 )); else LAYOUT="ONE"; PANEL=$COLS; fi
     SSDW=$(( COLS / 4 ))
     REM=$(( COLS % 4 ))
 
@@ -465,14 +534,8 @@ while true; do
     printf '\n'
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
 
-    printf "${CY}${B}%-*s │ %-*s │ %-*s${R}\n" \
-        "$PANEL" "BLOCKCHAIN & NETWORK" \
-        "$PANEL" "MEMPOOL & FEES" \
-        "$PANEL" "SYSTEM HEALTH"
-    printf '%*s\n' "$COLS" '' | tr ' ' '-'
-
     LEFT=(
-        "BITCOIN CORE 32.1"
+        "BITCOIN CORE ${CORE_VERSION}"
         "Network: $NETWORK_LABEL"
         "Height: $BLOCK"
         "Headers: $HEADERS"
@@ -481,7 +544,7 @@ while true; do
         "Downloaded: $(human "$RX")"
         "Uploaded: $(human "$TX")"
         "Chain data: $(human "$SIZE")"
-        "Archival mode: YES"
+        "Archival mode: $ARCHIVE_LABEL"
     )
 
     MID=(
@@ -543,46 +606,87 @@ while true; do
         SYNC_COLOR="$RD"
     fi
 
-    for i in {0..12}; do
-        if (( i == 1 )); then
-            printf 'Network: '
-            printf '%s%s%s' "$NETWORK_COLOR" "$NETWORK_LABEL" "$R"
-            printf '%*s │ ' "$(( PANEL - 9 - ${#NETWORK_LABEL} ))" ''
-            print_panel_cell "${MID[$i]}" "$PANEL"
+    LEFT[4]="Sync: $SYNC_VALUE"
+
+    # Keep the three information panels compact on wide terminals.
+    if (( BTC_ONLINE )); then
+        mapfile -t HISTORY_LINES < <(draw_history_numbers)
+    else
+        HISTORY_LINES=("NO I/O")
+    fi
+    if [[ "$LAYOUT" == "WIDE" ]]; then
+        printf "%s%-*s │ %-*s │ %-*s%s\n" "$CY$B" "$PANEL" "BLOCKCHAIN & NETWORK" "$PANEL" "MEMPOOL & FEES" "$PANEL" "MEMPOOL HISTORY" "$R"
+        for i in {0..9}; do
+            print_panel_cell "${LEFT[$i]:-}" "$PANEL"
             printf ' │ '
-            print_panel_cell "${RIGHT[$i]}" "$PANEL"
+            print_panel_cell "${MID[$i]:-}" "$PANEL"
+            printf ' │ '
+            print_panel_cell "${HISTORY_LINES[$i]:-}" "$PANEL"
             printf '\n'
-        elif (( i == 4 )); then
-            printf 'Sync: '
-            printf '%s%s%s' "$SYNC_COLOR" "$SYNC_VALUE" "$R"
-            printf '%*s │ ' "$(( PANEL - 6 - ${#SYNC_VALUE} ))" ''
-            print_panel_cell "${MID[$i]}" "$PANEL"
-            printf ' │ '
-            print_panel_cell "${RIGHT[$i]}" "$PANEL"
-            printf '\n'
-        elif (( i == 10 )); then
-            printf 'Internal IP: '
-            printf '%s%s%s' "$INTERNAL_IP_COLOR" "$INTERNAL_IP" "$R"
-            printf '%*s │ %-*.*s │ %-*.*s\n' \
-                "$(( PANEL - 13 - ${#INTERNAL_IP} ))" '' \
-                "$PANEL" "$PANEL" "${MID[$i]}" \
-                "$PANEL" "$PANEL" "${RIGHT[$i]}"
-        elif (( i == 11 )); then
-            printf 'Public IP: '
-            printf '%s%s%s' "$PUBLIC_IP_COLOR" "$PUBLIC_IP" "$R"
-            printf '%*s │ %-*.*s │ %-*.*s\n' \
-                "$(( PANEL - 11 - ${#PUBLIC_IP} ))" '' \
-                "$PANEL" "$PANEL" "${MID[$i]}" \
-                "$PANEL" "$PANEL" "${RIGHT[$i]}"
-        else
-            print_panel_cell "${LEFT[$i]}" "$PANEL"
-            printf ' │ '
-            print_panel_cell "${MID[$i]}" "$PANEL"
-            printf ' │ '
-            print_panel_cell "${RIGHT[$i]}" "$PANEL"
-            printf '\n'
-        fi
-    done
+        done
+    else
+        printf "%sBLOCKCHAIN & NETWORK%s\n" "$CY$B" "$R"
+        for i in {0..9}; do print_panel_cell "${LEFT[$i]:-}" "$COLS"; printf '\n'; done
+        printf '%*s\n' "$COLS" '' | tr ' ' '-'
+        printf "%sMEMPOOL & FEES%s\n" "$CY$B" "$R"
+        for item in "${MID[@]}"; do print_panel_cell "$item" "$COLS"; printf '\n'; done
+        printf '%*s\n' "$COLS" '' | tr ' ' '-'
+        printf "%sMEMPOOL HISTORY • LAST 20 MINUTES%s\n" "$CY$B" "$R"
+        for item in "${HISTORY_LINES[@]}"; do print_panel_cell "$item" "$COLS"; printf '\n'; done
+    fi
+
+    # Four compact resource groups: CPU, memory, storage pool and network.
+    read -r POOL_TOTAL POOL_USED POOL_FREE < <(
+        df -B1 --output=size,used,avail "$STORAGE" 2>/dev/null |
+        awk 'NR==2 {print $1,$2,$3}'
+    )
+    [[ "$POOL_TOTAL" =~ ^[0-9]+$ ]] || POOL_TOTAL=0
+    [[ "$POOL_USED" =~ ^[0-9]+$ ]] || POOL_USED=0
+    [[ "$POOL_FREE" =~ ^[0-9]+$ ]] || POOL_FREE=0
+
+    CPU_COL=("CPU usage: ${CPU}%" "CPU temp: ${TEMP} C" "Load: $LOAD1 / $LOAD5")
+    RAM_COL=("RAM usage: ${MEMPCT}%" "RAM used: $(human "$MEMUSED")" "RAM total: $(human "$MEMTOTAL")")
+    POOL_COL=("Pool used: $(human "$POOL_USED")" "Pool free: $(human "$POOL_FREE")" "Pool total: $(human "$POOL_TOTAL")")
+    NET_COL=("Interface: $IFACE" "Internal IP: $INTERNAL_IP" "Public IP: $PUBLIC_IP")
+    NET_DOWN="Approx. Downloaded: $(human_bytes "$RX_DELTA") (last $NET_WINDOW)"
+    NET_UP="Approx. Uploaded: $(human_bytes "$TX_DELTA") (last $NET_WINDOW)"
+
+    printf '%*s\n' "$COLS" '' | tr ' ' '-'
+    printf "%sSYSTEM HEALTH & RESOURCES%s\n" "$CY$B" "$R"
+    if [[ "$LAYOUT" == "WIDE" ]]; then
+        RESOURCE_WIDTH=$(( (COLS - 3) / 4 ))
+        printf '%-*.*s %-*.*s %-*.*s %-*.*s\n' \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${CPU_COL[0]}" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${RAM_COL[0]}" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${POOL_COL[0]}" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${NET_COL[0]}"
+        printf '%-*.*s %-*.*s %-*.*s %-*.*s\n' \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${CPU_COL[1]}" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${RAM_COL[1]}" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${POOL_COL[1]}" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${NET_COL[1]}"
+        printf '%-*.*s %-*.*s %-*.*s %-*.*s\n' \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${CPU_COL[2]}" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${RAM_COL[2]}" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${POOL_COL[2]}" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${NET_COL[2]}"
+    else
+        for item in "${CPU_COL[@]}" "${RAM_COL[@]}" "${POOL_COL[@]}" "${NET_COL[@]}"; do
+            printf '%-*.*s\n' "$COLS" "$COLS" "$item"
+        done
+    fi
+
+    printf '%*s\n' "$COLS" '' | tr ' ' '-'
+    printf "%sRECEIVED & TRANSMITTED%s\n" "$CY$B" "$R"
+    if [[ "$LAYOUT" == "WIDE" ]]; then
+        TRAFFIC_WIDTH=$(( (COLS - 1) / 2 ))
+        printf '%-*.*s %-*.*s\n' \
+            "$TRAFFIC_WIDTH" "$TRAFFIC_WIDTH" "$NET_DOWN" \
+            "$TRAFFIC_WIDTH" "$TRAFFIC_WIDTH" "$NET_UP"
+    else
+        printf '%-*.*s\n' "$COLS" "$COLS" "$NET_DOWN"
+        printf '%-*.*s\n' "$COLS" "$COLS" "$NET_UP"
+    fi
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
     printf "${B}${CY}FOUR-DISK STORAGE HEALTH${R}\n"
@@ -696,13 +800,6 @@ while true; do
     printf '\n'
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
-    printf "${CY}${B}MEMPOOL HISTORY • LAST 20 MINUTES${R}\n"
-    if (( BTC_ONLINE )); then
-        draw_history_numbers
-    else
-        printf '%sNO I/O%s\n' "$RD" "$R"
-    fi
-
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
     printf "${CY} App developed by MrBitcoinNorway  •  aka Bjørn Kienholz Bjercke\n${R}"
     printf "${CY} Copyright © 2026 Rett IT AS  •  Open Source  •  MIT License\n${R}"
