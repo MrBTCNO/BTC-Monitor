@@ -617,10 +617,10 @@ while true; do
     if [[ "$LAYOUT" == "WIDE" ]]; then
         printf "%s%-*s │ %-*s │ %-*s%s\n" "$CY$B" "$PANEL" "BLOCKCHAIN & NETWORK" "$PANEL" "MEMPOOL & FEES" "$PANEL" "MEMPOOL HISTORY" "$R"
         for i in {0..9}; do
-            printf '%-*.*s │ %-*.*s │ %-*.*s\n' \
-                "$PANEL" "$PANEL" "${LEFT[$i]:-}" \
-                "$PANEL" "$PANEL" "${MID[$i]:-}" \
-                "$PANEL" "$PANEL" "${HISTORY_LINES[$i]:-}"
+            printf '%-*s │ %-*s │ %-*s\n' \
+                "$PANEL" "${LEFT[$i]:-}" \
+                "$PANEL" "${MID[$i]:-}" \
+                "$PANEL" "${HISTORY_LINES[$i]:-}"
         done
     else
         printf "%sBLOCKCHAIN & NETWORK%s\n" "$CY$B" "$R"
