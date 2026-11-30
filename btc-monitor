@@ -575,7 +575,11 @@ while true; do
     LEFT[4]="Sync: $SYNC_VALUE"
 
     # Keep the three information panels compact on wide terminals.
-    mapfile -t HISTORY_LINES < <(draw_history_numbers)
+    if (( BTC_ONLINE )); then
+        mapfile -t HISTORY_LINES < <(draw_history_numbers)
+    else
+        HISTORY_LINES=("NO I/O")
+    fi
     if [[ "$LAYOUT" == "WIDE" ]]; then
         printf "%s%-*s │ %-*s │ %-*s%s\n" "$CY$B" "$PANEL" "BLOCKCHAIN & NETWORK" "$PANEL" "MEMPOOL & FEES" "$PANEL" "MEMPOOL HISTORY" "$R"
         for i in {0..9}; do
@@ -611,7 +615,7 @@ while true; do
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
     if [[ "$LAYOUT" == "WIDE" ]]; then
-        RESOURCE_WIDTH=$(( COLS / 4 ))
+        RESOURCE_WIDTH=$(( (COLS - 3) / 4 ))
         printf '%-*.*s %-*.*s %-*.*s %-*.*s\n' \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${CPU_COL[0]}" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${RAM_COL[0]}" \
@@ -632,7 +636,11 @@ while true; do
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${NET_COL[3]}"
-        printf '%-*.*s\n' "$COLS" "$COLS" "${NET_COL[4]}"
+        printf '%-*.*s %-*.*s %-*.*s %-*.*s\n' \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "" \
+            "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${NET_COL[4]}"
     else
         printf "%sSYSTEM HEALTH & RESOURCES%s\n" "$CY$B" "$R"
         for item in "${CPU_COL[@]}" "${RAM_COL[@]}" "${POOL_COL[@]}" "${NET_COL[@]}"; do
@@ -752,13 +760,6 @@ while true; do
     printf '\n'
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
-    printf "${CY}${B}MEMPOOL HISTORY • LAST 20 MINUTES${R}\n"
-    if (( BTC_ONLINE )); then
-        draw_history_numbers
-    else
-        printf '%sNO I/O%s\n' "$RD" "$R"
-    fi
-
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
     printf "${CY} App developed by MrBitcoinNorway  •  aka Bjørn Kienholz Bjercke\n${R}"
     printf "${CY} Copyright © 2026 Rett IT AS  •  Open Source  •  MIT License\n${R}"
