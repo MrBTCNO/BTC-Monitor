@@ -397,7 +397,7 @@ while true; do
     # rolling one-hour delta, including across monitor restarts.
     NET_NOW=$(date +%s)
     if [[ "$RXNET" =~ ^[0-9]+$ && "$TXNET" =~ ^[0-9]+$ ]]; then
-        printf '%s,%s,%s\\n' "$NET_NOW" "$RXNET" "$TXNET" >> "$NET_HISTORY"
+        printf '%s,%s,%s\n' "$NET_NOW" "$RXNET" "$TXNET" >> "$NET_HISTORY"
         awk -F, -v cutoff="$((NET_NOW - 604800))" '$1 >= cutoff' "$NET_HISTORY" > "$NET_HISTORY.tmp"
         mv "$NET_HISTORY.tmp" "$NET_HISTORY"
 
@@ -418,7 +418,7 @@ while true; do
                     drx=rx[NR]-rx[base]
                     dtx=tx[NR]-tx[base]
                     if (drx < 0 || dtx < 0) { print "n/a|n/a|reset"; exit }
-                    printf "%.0f|%.0f|%s\\n", drx, dtx, label
+                    printf "%.0f|%.0f|%s\n", drx, dtx, label
                 }
             ' "$NET_HISTORY"
         )
