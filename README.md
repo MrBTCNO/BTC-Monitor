@@ -2,156 +2,154 @@
 
 **Bitcoin Node Monitoring Dashboard**
 
-Developed by MrBitcoinNorway
-Copyright (c) 2026 Rett IT AS
+Developed by MrBitcoinNorway  
+Copyright (c) 2026 Rett IT AS  
 Website: https://mrbitcoin.no
 
-**Version: 1.1.0**
+**Version: 1.1.1**
 
-## What is BTC Monitor?
-
-BTC Monitor is a Linux terminal dashboard designed to monitor Bitcoin Core nodes.
-
-It provides a real-time overview of blockchain synchronization, network activity, mempool statistics, system resources, storage capacity and SSD health.
-
-The dashboard is developed by MrBitcoinNorway and is released as open-source software under the MIT License.
+BTC Monitor is a Linux terminal dashboard for monitoring a Bitcoin Core node and its host system. It provides live blockchain and mempool information, network activity, system resources, storage capacity and SSD health in a colour-coded terminal interface.
 
 ## Features
 
-- Live Bitcoin Core blockchain monitoring
-- Automatic network detection (Mainnet, Testnet, Testnet4, Signet and Regtest)
-- Colour-coded network identification
-- Automatic Bitcoin Core offline detection
-- Red NO I/O indicators during outages
-- Automatic recovery without restarting the dashboard
-- Mempool statistics and fee estimates
-- Mempool history
-- CPU, RAM, temperature and system load monitoring
-- Linux network traffic monitoring
-- Four-SSD SMART health monitoring
-- Storage pool capacity monitoring
-- SSH, RDP, firewall and Bitcoin service monitoring
-- Configurable refresh interval
+- Live Bitcoin Core blockchain and network monitoring
+- Automatic detection of Mainnet, Testnet, Testnet4, Signet and Regtest
+- Bitcoin Core version and archival/pruned-node status
+- Peer counts, inbound/outbound connections, downloaded and uploaded data
+- Mempool statistics, fee estimates and recent mempool history
+- Automatic Bitcoin Core outage detection and recovery
+- Red `NO I/O` indicators when Bitcoin Core data is unavailable
+- CPU usage, load and temperature monitoring
+- RAM usage and storage-pool capacity monitoring
+- Approximate received and transmitted network traffic over a rolling one-hour window
+- Four-drive SMART health monitoring
+- SSH, RDP, firewall and Bitcoin service status
+- Adaptive terminal layout for wide and narrow terminals
+- Configurable refresh interval (15 seconds by default)
 
-## Offline operation and automatic recovery
-
-BTC Monitor remains open when Bitcoin Core becomes unavailable.
-
-During an outage:
-
-- Overall health changes to RED.
-- Bitcoin service health changes to RED.
-- Blockchain and mempool information displays NO I/O in red.
-- Fee estimates are unavailable and display NO I/O.
-- Mempool history pauses to prevent false data.
-- CPU, RAM, temperature, Linux network and storage monitoring continue normally.
-
-When Bitcoin Core becomes available again, BTC Monitor automatically resumes live blockchain and mempool information on the next refresh cycle.
-
-No dashboard restart is required.
-
-BTC Monitor does not start, stop or restart Bitcoin Core. Service management remains under the control of the system administrator.
+BTC Monitor does not start, stop or restart Bitcoin Core. Bitcoin Core service management remains under the control of the system administrator.
 
 ## Requirements
 
 BTC Monitor is designed for Linux systems running Bash and Bitcoin Core.
 
-The following tools are required or used:
+It uses the following system tools:
 
+- Bitcoin Core (`bitcoind` and `bitcoin-cli`)
 - Bash
-- Bitcoin Core and bitcoin-cli
-- jq
-- coreutils
-- smartmontools
-- lm-sensors
-- iproute2
-- curl
-- systemd
-- sudo
-- awk
-- df
-- tput
+- `jq`
+- `smartmontools`
+- `lm-sensors`
+- `iproute2`
+- `curl`
+- `systemd`
+- `sudo`
+- Standard utilities including `awk`, `df`, `tput` and coreutils
 
-On Ubuntu, install the supporting packages with:
+On Ubuntu or Debian, install the supporting packages with:
 
-`sudo apt update`
+```bash
+sudo apt update
+sudo apt install jq smartmontools lm-sensors iproute2 curl
+```
 
-`sudo apt install jq coreutils smartmontools lm-sensors iproute2 curl`
-
-Bitcoin Core must already be installed and configured.
+Install Bitcoin Core separately and make sure `bitcoin-cli` can access your node using the configuration you intend to use.
 
 ## Installation
 
-1. Download or clone the BTC Monitor repository.
-2. Make the script executable:
+### 1. Download the source
 
-   `chmod +x btc-monitor`
+Clone the repository:
 
-3. Copy the example configuration:
+```bash
+git clone https://github.com/MrBTCNO/BTC-Monitor.git
+cd BTC-Monitor
+```
 
-   `cp btc-monitor.conf.example btc-monitor.conf`
+Alternatively, download the source archive from the [v1.1.1 GitHub release](https://github.com/MrBTCNO/BTC-Monitor/releases/tag/v1.1.1).
 
-4. Edit `btc-monitor.conf` and set the correct paths and device identifiers for your system.
-5. Install the configuration in the system configuration directory:
+### 2. Install the dashboard command
 
-   `sudo install -o root -g root -m 600 btc-monitor.conf /etc/btc-monitor.conf`
+```bash
+sudo install -o root -g root -m 755 btc-monitor /usr/local/bin/btc-monitor
+```
 
-6. Run BTC Monitor:
+This installs the command system-wide, so you can launch it by typing `btc-monitor` from any working directory.
 
-   `./btc-monitor`
+### 3. Create your configuration
 
-The configuration must contain exactly four SSD names and four corresponding device paths. Replace all example device placeholders before running the dashboard.
+Start with the example configuration:
+
+```bash
+cp btc-monitor.conf.example btc-monitor.conf
+nano btc-monitor.conf
+```
+
+Edit the Bitcoin Core paths, Linux account, storage-pool mount point, four SSD display names and four corresponding device paths to match your system.
+
+The example contains placeholder SSD device paths. Replace all four before running BTC Monitor.
+
+### 4. Install the configuration securely
+
+Install the configuration for the account that will run the dashboard:
+
+```bash
+sudo install -o "$(id -un)" -g "$(id -gn)" -m 600 btc-monitor.conf /etc/btc-monitor.conf
+```
+
+The configuration is sourced as Bash code, so only use a configuration file you trust. Owner-only permissions protect it from other local users while allowing your account to read it.
+
+### 5. Launch BTC Monitor
+
+```bash
+btc-monitor
+```
+
+BTC Monitor reads `/etc/btc-monitor.conf` by default. If that file is not present, it checks for `btc-monitor.conf` alongside the running script. You can also specify a configuration file explicitly with the `BTC_MONITOR_CONFIG` environment variable:
+
+```bash
+BTC_MONITOR_CONFIG="$HOME/path/to/btc-monitor.conf" btc-monitor
+```
+
+Exit the dashboard with `Ctrl+C`.
 
 ## Configuration
 
-BTC Monitor reads its configuration from:
+Edit `btc-monitor.conf.example` before installing it. The main settings are:
 
-`/etc/btc-monitor.conf`
+| Setting | Purpose |
+|---|---|
+| `CLI` | Path to `bitcoin-cli` |
+| `CONF` | Path to `bitcoin.conf` |
+| `DATA` | Bitcoin Core data directory |
+| `BITCOIN_USER` | Linux account running Bitcoin Core |
+| `STORAGE` | Storage-pool mount point |
+| `DISK_MOUNT_BASE` | Base directory for SSD mount points |
+| `DISKS` | Four SSD display names |
+| `DEVICES` | Four corresponding SSD device paths |
+| `REFRESH` | Dashboard refresh interval in seconds (optional; default 15) |
 
-If that file does not exist, it checks for `btc-monitor.conf` in the same directory as the script.
+The configuration must define exactly four SSD names and four corresponding device paths.
 
-Start with `btc-monitor.conf.example` and adjust the settings for your system:
+## Offline operation and automatic recovery
 
-- `CLI`: path to bitcoin-cli
-- `CONF`: path to bitcoin.conf
-- `DATA`: Bitcoin Core data directory
-- `BITCOIN_USER`: Linux account running Bitcoin Core
-- `STORAGE`: storage pool mount point
-- `DISK_MOUNT_BASE`: base directory for SSD mount points
-- `DISKS`: four SSD display names
-- `DEVICES`: four corresponding device paths
-- `REFRESH`: dashboard refresh interval in seconds
+BTC Monitor remains open when Bitcoin Core becomes unavailable.
 
-All four SSD names and all four device paths must be configured.
+During an outage, the dashboard reports the node as unavailable and displays `NO I/O` in red for affected blockchain and mempool data. Mempool history pauses rather than recording false values. Host-level monitoring, including CPU, RAM, temperature, Linux network and storage, continues.
 
-## Security
-
-The configuration file is sourced as Bash code by BTC Monitor. Only use configuration files you trust and protect them from unauthorized modification.
-
-The recommended installation command sets the configuration file permissions to owner-only access:
-
-`sudo install -o root -g root -m 600 btc-monitor.conf /etc/btc-monitor.conf`
-
-Review the example configuration and replace all placeholders before running BTC Monitor.
-
-## Release
-
-**BTC Monitor v1.1.0**
-
-This release improves Bitcoin Core offline detection and automatic recovery. The dashboard remains available during Bitcoin Core outages and resumes live monitoring when the node comes back online.
+When Bitcoin Core becomes available again, live blockchain and mempool information resumes on the next refresh cycle. No dashboard restart is required.
 
 ## Support and feedback
 
-For project information, updates and support, visit:
+For project information and updates, visit:
 
 https://mrbitcoin.no
 
-For bug reports and feature requests, use the GitHub Issues page.
+For bug reports and feature requests, use [GitHub Issues](https://github.com/MrBTCNO/BTC-Monitor/issues).
 
 ## License
 
-BTC Monitor is released under the MIT License.
+BTC Monitor is released under the MIT License. See [LICENSE](LICENSE).
 
-Copyright (c) 2026 Rett IT AS
-
+Copyright (c) 2026 Rett IT AS  
 Developed by MrBitcoinNorway.
