@@ -54,6 +54,7 @@ fi
 HISTDIR="$HOME/.local/state/btc-monitor"
 HISTORY="$HISTDIR/mempool.csv"
 mkdir -p "$HISTDIR"
+NET_HISTORY="$HISTDIR/network.csv"
 
 R=$'\033[0m'
 B=$'\033[1m'
@@ -74,6 +75,10 @@ human() {
         return
     fi
     numfmt --to=iec "${1:-0}" 2>/dev/null || echo "n/a"
+}
+
+human_bytes() {
+    numfmt --to=iec --suffix=B "${1:-0}" 2>/dev/null || echo "n/a"
 }
 
 print_panel_cell() {
@@ -388,6 +393,41 @@ while true; do
     RXNET=$(cat "/sys/class/net/$IFACE/statistics/rx_bytes" 2>/dev/null || echo 0)
     TXNET=$(cat "/sys/class/net/$IFACE/statistics/tx_bytes" 2>/dev/null || echo 0)
 
+    # Keep seven days of interface counters so the displayed rate is a true
+    # rolling one-hour delta, including across monitor restarts.
+    NET_NOW=$(date +%s)
+    if [[ "$RXNET" =~ ^[0-9]+$ && "$TXNET" =~ ^[0-9]+$ ]]; then
+        printf '%s,%s,%s\\n' "$NET_NOW" "$RXNET" "$TXNET" >> "$NET_HISTORY"
+        awk -F, -v cutoff="$((NET_NOW - 604800))" '$1 >= cutoff' "$NET_HISTORY" > "$NET_HISTORY.tmp"
+        mv "$NET_HISTORY.tmp" "$NET_HISTORY"
+
+        IFS='|' read -r RX_DELTA TX_DELTA NET_WINDOW < <(
+            awk -F, -v now="$NET_NOW" '
+                { ts[NR]=$1; rx[NR]=$2; tx[NR]=$3 }
+                END {
+                    if (NR < 1) { print "0|0|0m"; exit }
+                    target=now-3600
+                    base=1
+                    for (i=1; i<=NR; i++) {
+                        if (ts[i] <= target && ts[i] >= ts[base]) base=i
+                    }
+                    elapsed=now-ts[base]
+                    if (elapsed >= 3600) label="1h"
+                    else if (elapsed >= 60) label=int(elapsed/60) "m"
+                    else label="<1m"
+                    drx=rx[NR]-rx[base]
+                    dtx=tx[NR]-tx[base]
+                    if (drx < 0 || dtx < 0) { print "n/a|n/a|reset"; exit }
+                    printf "%.0f|%.0f|%s\\n", drx, dtx, label
+                }
+            ' "$NET_HISTORY"
+        )
+    else
+        RX_DELTA="n/a"
+        TX_DELTA="n/a"
+        NET_WINDOW="unknown"
+    fi
+
     # Service health
     BTCSTATUS=$(systemctl is-active bitcoind 2>/dev/null)
     BTCENABLE=$(systemctl is-enabled bitcoind 2>/dev/null)
@@ -605,7 +645,7 @@ while true; do
     CPU_COL=("CPU usage: ${CPU}%" "CPU temp: ${TEMP} C" "Load: $LOAD1 / $LOAD5")
     RAM_COL=("RAM usage: ${MEMPCT}%" "RAM used: $(human "$MEMUSED")" "RAM total: $(human "$MEMTOTAL")")
     POOL_COL=("Pool used: $(human "$POOL_USED")" "Pool free: $(human "$POOL_FREE")" "Pool total: $(human "$POOL_TOTAL")")
-    NET_COL=("Interface: $IFACE" "Internal IP: $INTERNAL_IP" "Public IP: $PUBLIC_IP" "Net RX: $(human "$RXNET")" "Net TX: $(human "$TXNET")")
+    NET_COL=("Interface: $IFACE" "Internal IP: $INTERNAL_IP" "Public IP: $PUBLIC_IP" "Approx. Downloaded: $(human_bytes "$RX_DELTA") (last $NET_WINDOW)" "Approx. Uploaded: $(human_bytes "$TX_DELTA") (last $NET_WINDOW)")
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
     printf "%sSYSTEM HEALTH & RESOURCES%s\n" "$CY$B" "$R"
