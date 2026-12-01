@@ -2,12 +2,12 @@
 
 # ============================================================
 # MrBitcoinNorway Bitcoin Node Monitor
-# Version: 1.1.1
+# Version: 1.1.2
 # Developer: MrBitcoinNorway
 # Website: https://mrbitcoin.no
 # ============================================================
 
-VERSION="1.1.1"
+VERSION="1.1.2"
 
 # Locate configuration
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,7 +25,7 @@ fi
 
 # Load trusted local configuration
 source "$CONFIG_FILE"
-REFRESH="${REFRESH:-15}"
+REFRESH="${REFRESH:-20}"
 
 for setting in CLI CONF DATA BITCOIN_USER STORAGE DISK_MOUNT_BASE; do
     if [[ -z "${!setting:-}" ]]; then
