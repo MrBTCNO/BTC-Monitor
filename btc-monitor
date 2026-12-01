@@ -800,10 +800,10 @@ while true; do
     printf '\n'
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
-    printf '%*s\n' "$COLS" '' | tr ' ' '-'
     printf "${CY} App developed by MrBitcoinNorway  •  aka Bjørn Kienholz Bjercke\n${R}"
     printf "${CY} Copyright © 2026 Rett IT AS  •  Open Source  •  MIT License\n${R}"
     printf ' Website: https://mrbitcoin.no   Version: %s   Refresh: %s sec   Exit: Ctrl+C\n' "$VERSION" "$REFRESH"
+    printf '%*s\n' "$COLS" '' | tr ' ' '-'
 
     unset LEFT MID RIGHT SSD_STATUS SSD_TEMP SSD_REALLOC SSD_UNCORR
     unset SSD_TEMP_STATUS SSD_REALLOC_STATUS SSD_UNCORR_STATUS DISK_CAPACITY
