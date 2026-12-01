@@ -393,8 +393,8 @@ while true; do
     RXNET=$(cat "/sys/class/net/$IFACE/statistics/rx_bytes" 2>/dev/null || echo 0)
     TXNET=$(cat "/sys/class/net/$IFACE/statistics/tx_bytes" 2>/dev/null || echo 0)
 
-    # Keep seven days of interface counters so the displayed rate is a true
-    # rolling one-hour delta, including across monitor restarts.
+    # Keep seven days of interface counters so the displayed value is a true
+    # rolling 24-hour delta, including across monitor restarts.
     NET_NOW=$(date +%s)
     if [[ "$RXNET" =~ ^[0-9]+$ && "$TXNET" =~ ^[0-9]+$ ]]; then
         printf '%s,%s,%s\n' "$NET_NOW" "$RXNET" "$TXNET" >> "$NET_HISTORY"
@@ -406,13 +406,14 @@ while true; do
                 { ts[NR]=$1; rx[NR]=$2; tx[NR]=$3 }
                 END {
                     if (NR < 1) { print "0|0|0m"; exit }
-                    target=now-3600
+                    target=now-86400
                     base=1
                     for (i=1; i<=NR; i++) {
                         if (ts[i] <= target && ts[i] >= ts[base]) base=i
                     }
                     elapsed=now-ts[base]
-                    if (elapsed >= 3600) label="1h"
+                    if (elapsed >= 86400) label="24h"
+                    else if (elapsed >= 3600) label=int(elapsed/3600) "h"
                     else if (elapsed >= 60) label=int(elapsed/60) "m"
                     else label="<1m"
                     drx=rx[NR]-rx[base]
