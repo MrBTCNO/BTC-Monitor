@@ -24,4 +24,4 @@ DEVICES=(
 )
 
 # Dashboard
-REFRESH=15
+REFRESH=20
