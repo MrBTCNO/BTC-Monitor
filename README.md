@@ -6,7 +6,7 @@ Developed by MrBitcoinNorway
 Copyright (c) 2026 Rett IT AS  
 Website: https://mrbitcoin.no
 
-**Version: 1.1.1**
+**Version: 1.1.2**
 
 BTC Monitor is a Linux terminal dashboard for monitoring a Bitcoin Core node and its host system. It provides live blockchain and mempool information, network activity, system resources, storage capacity and SSD health in a colour-coded terminal interface.
 
@@ -25,7 +25,7 @@ BTC Monitor is a Linux terminal dashboard for monitoring a Bitcoin Core node and
 - Four-drive SMART health monitoring
 - SSH, RDP, firewall and Bitcoin service status
 - Adaptive terminal layout for wide and narrow terminals
-- Configurable refresh interval (15 seconds by default)
+- Configurable refresh interval (20 seconds by default)
 
 BTC Monitor does not start, stop or restart Bitcoin Core. Bitcoin Core service management remains under the control of the system administrator.
 
@@ -66,7 +66,7 @@ git clone https://github.com/MrBTCNO/BTC-Monitor.git
 cd BTC-Monitor
 ```
 
-Alternatively, download the source archive from the [v1.1.1 GitHub release](https://github.com/MrBTCNO/BTC-Monitor/releases/tag/v1.1.1).
+Alternatively, download the source archive from the [v1.1.2 GitHub release](https://github.com/MrBTCNO/BTC-Monitor/releases/tag/v1.1.2).
 
 ### 2. Install the dashboard command
 
@@ -127,7 +127,7 @@ Edit `btc-monitor.conf.example` before installing it. The main settings are:
 | `DISK_MOUNT_BASE` | Base directory for SSD mount points |
 | `DISKS` | Four SSD display names |
 | `DEVICES` | Four corresponding SSD device paths |
-| `REFRESH` | Dashboard refresh interval in seconds (optional; default 15) |
+| `REFRESH` | Dashboard refresh interval in seconds (optional; default 20) |
 
 The configuration must define exactly four SSD names and four corresponding device paths.
 
