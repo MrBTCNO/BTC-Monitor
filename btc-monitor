@@ -638,7 +638,7 @@ while true; do
         HISTORY_LINES=("NO I/O")
     fi
     if [[ "$LAYOUT" == "WIDE" ]]; then
-        printf "   %s%-*s │ %-*s │ %-*s%s\n" "$CY$B" "$PANEL" "BLOCKCHAIN & NETWORK" "$PANEL" "MEMPOOL & FEES" "$PANEL" "MEMPOOL HISTORY" "$R"
+        printf "   %s%-*s │    %-*s │    %-*s%s\n" "$CY$B" "$PANEL" "BLOCKCHAIN & NETWORK" "$PANEL" "MEMPOOL & FEES" "$PANEL" "MEMPOOL HISTORY" "$R"
         for i in {0..9}; do
             print_panel_cell "${LEFT[$i]:-}" "$PANEL"
             printf ' │ '
@@ -649,13 +649,13 @@ while true; do
         done
     else
         printf "   %sBLOCKCHAIN & NETWORK%s\n" "$CY$B" "$R"
-        for i in {0..9}; do print_panel_cell "${LEFT[$i]:-}" "$COLS"; printf '\n'; done
+        for i in {0..9}; do print_panel_cell "${LEFT[$i]:-}" "$PANEL"; printf '\n'; done
         printf '%*s\n' "$COLS" '' | tr ' ' '-'
         printf "   %sMEMPOOL & FEES%s\n" "$CY$B" "$R"
-        for item in "${MID[@]}"; do print_panel_cell "$item" "$COLS"; printf '\n'; done
+        for item in "${MID[@]}"; do print_panel_cell "$item" "$PANEL"; printf '\n'; done
         printf '%*s\n' "$COLS" '' | tr ' ' '-'
         printf "   %sMEMPOOL HISTORY • LAST 20 MINUTES%s\n" "$CY$B" "$R"
-        for item in "${HISTORY_LINES[@]}"; do print_panel_cell "$item" "$COLS"; printf '\n'; done
+        for item in "${HISTORY_LINES[@]}"; do print_panel_cell "$item" "$PANEL"; printf '\n'; done
     fi
 
     # Four compact resource groups: CPU, memory, storage pool and network.
