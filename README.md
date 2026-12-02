@@ -20,11 +20,13 @@ BTC Monitor is a Linux terminal dashboard for monitoring a Bitcoin Core node and
 - Automatic Bitcoin Core outage detection and recovery
 - Red `NO I/O` indicators when Bitcoin Core data is unavailable
 - CPU usage, load and temperature monitoring
-- RAM usage and storage-pool capacity monitoring
+- RAM usage and storage capacity monitoring
 - Approximate received and transmitted network traffic over a rolling 24-hour window
 - Four-drive SMART health monitoring
 - SSH, RDP, firewall and Bitcoin service status
 - Adaptive terminal layout for wide and narrow terminals
+- Centred status and footer information with a three-space content inset
+- Clear storage labels and terminal-size adjustment guidance
 - Configurable refresh interval (20 seconds by default)
 
 BTC Monitor does not start, stop or restart Bitcoin Core. Bitcoin Core service management remains under the control of the system administrator.
