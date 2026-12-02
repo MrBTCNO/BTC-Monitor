@@ -6,7 +6,7 @@ Developed by MrBitcoinNorway
 Copyright (c) 2026 Rett IT AS  
 Website: https://mrbitcoin.no
 
-**Version: 1.1.2**
+**Version: 1.1.3**
 
 BTC Monitor is a Linux terminal dashboard for monitoring a Bitcoin Core node and its host system. It provides live blockchain and mempool information, network activity, system resources, storage capacity and SSD health in a colour-coded terminal interface.
 
@@ -66,7 +66,7 @@ git clone https://github.com/MrBTCNO/BTC-Monitor.git
 cd BTC-Monitor
 ```
 
-Alternatively, download the source archive from the [v1.1.2 GitHub release](https://github.com/MrBTCNO/BTC-Monitor/releases/tag/v1.1.2).
+Alternatively, download the source archive from the [v1.1.3 GitHub release](https://github.com/MrBTCNO/BTC-Monitor/releases/tag/v1.1.2).
 
 ### 2. Install the dashboard command
 
@@ -153,3 +153,30 @@ BTC Monitor is released under the MIT License. See [LICENSE](LICENSE).
 
 Copyright (c) 2026 Rett IT AS  
 Developed by MrBitcoinNorway.
+
+
+## How to run this dashboard in a safe manner
+
+BTC Monitor displays operational details about the Bitcoin node and its Linux host. Treat terminal output, screenshots and diagnostic information as potentially sensitive.
+
+- Run BTC Monitor as a dedicated, unprivileged Linux account. The dashboard uses `sudo` for specific Bitcoin Core and SMART commands; do not run the entire dashboard as root unless you have a specific, reviewed reason.
+- Keep Bitcoin Core RPC bound to localhost or another explicitly trusted interface. Do not expose RPC ports directly to the public internet. Use Bitcoin Core's normal authentication and network restrictions.
+- Keep `/etc/btc-monitor.conf` readable only by the account that runs the dashboard. The recommended installation command sets mode `600`. BTC Monitor refuses to source a configuration file when group or other-user permission bits are set.
+- The configuration file is sourced as Bash code. Only use a configuration file you created or obtained from a trusted source. Never run a modified configuration supplied by an untrusted person.
+- Keep the dashboard script, configuration, Bitcoin Core configuration, authentication cookie and log/history files writable only by trusted accounts.
+- Review updates before installing them. Obtain releases from the official project repository and keep Linux, Bitcoin Core and supporting packages updated.
+- Restrict SSH, RDP and firewall administration to trusted users and networks. The dashboard reports service status; it is not a firewall or access-control system.
+
+## What not to do
+
+- **Do not share screenshots without redacting hostnames, public IP addresses and internal/private IP addresses.** These can reveal your machine identity and network topology.
+- Do not publish terminal captures that expose node details, interface names, storage layout, mount points, disk identifiers or other infrastructure information unless you have reviewed and intentionally approved the disclosure.
+- Never post Bitcoin Core RPC usernames or passwords, authentication-cookie contents, private keys, seed phrases, tokens or other credentials.
+- Do not upload `btc-monitor.conf`, `bitcoin.conf`, authentication cookies or unreviewed diagnostic bundles to public issue trackers, chat rooms or file-sharing services.
+- Do not expose Bitcoin Core RPC to the internet or weaken authentication to make monitoring easier.
+- Do not run copied commands, scripts or configuration snippets from untrusted sources with `sudo` or root privileges.
+- Do not assume that a screenshot is safe merely because it contains no password. Hostnames and IP addresses are sensitive operational information too.
+
+Before sharing a screenshot or log, inspect the entire content and redact at least the hostname, public IP, internal IP, usernames, filesystem paths and any credentials or tokens. When in doubt, share a minimal text description instead.
+
+These precautions reduce information exposure but do not guarantee that a host or Bitcoin node is secure. BTC Monitor is a monitoring dashboard, not a security audit or hardening tool.
