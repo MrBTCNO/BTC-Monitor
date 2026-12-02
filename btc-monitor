@@ -744,7 +744,7 @@ while true; do
             *) SSD_TEMP_COLOR[$i]="$DM" ;;
         esac
     done
-    printf '   %s%-*s%s%-*s%s%-*s%s%-*s%s\n' \
+    printf '   %s%-*s%s%s%-*s%s%s%-*s%s%s%-*s%s\n' \
         "${SSD_TEMP_COLOR[0]}" "${SSD_WIDTHS[0]}" "Temperature: ${SSD_TEMP[0]}°C" "$R" \
         "${SSD_TEMP_COLOR[1]}" "${SSD_WIDTHS[1]}" "Temperature: ${SSD_TEMP[1]}°C" "$R" \
         "${SSD_TEMP_COLOR[2]}" "${SSD_WIDTHS[2]}" "Temperature: ${SSD_TEMP[2]}°C" "$R" \
@@ -766,7 +766,7 @@ while true; do
             *) SSD_REALLOC_COLOR[$i]="$DM" ;;
         esac
     done
-    printf '   %s%-*s%s%-*s%s%-*s%s%-*s%s\n' \
+    printf '   %s%-*s%s%s%-*s%s%s%-*s%s%s%-*s%s\n' \
         "${SSD_REALLOC_COLOR[0]}" "${SSD_WIDTHS[0]}" "Reallocated: ${SSD_REALLOC[0]}" "$R" \
         "${SSD_REALLOC_COLOR[1]}" "${SSD_WIDTHS[1]}" "Reallocated: ${SSD_REALLOC[1]}" "$R" \
         "${SSD_REALLOC_COLOR[2]}" "${SSD_WIDTHS[2]}" "Reallocated: ${SSD_REALLOC[2]}" "$R" \
@@ -781,7 +781,7 @@ while true; do
             *) SSD_UNCORR_COLOR[$i]="$DM" ;;
         esac
     done
-    printf '   %s%-*s%s%-*s%s%-*s%s%-*s%s\n' \
+    printf '   %s%-*s%s%s%-*s%s%s%-*s%s%s%-*s%s\n' \
         "${SSD_UNCORR_COLOR[0]}" "${SSD_WIDTHS[0]}" "Uncorrectable: ${SSD_UNCORR[0]}" "$R" \
         "${SSD_UNCORR_COLOR[1]}" "${SSD_WIDTHS[1]}" "Uncorrectable: ${SSD_UNCORR[1]}" "$R" \
         "${SSD_UNCORR_COLOR[2]}" "${SSD_WIDTHS[2]}" "Uncorrectable: ${SSD_UNCORR[2]}" "$R" \
