@@ -2,12 +2,12 @@
 
 # ============================================================
 # MrBitcoinNorway Bitcoin Node Monitor
-# Version: 1.1.2
+# Version: 1.1.3
 # Developer: MrBitcoinNorway
 # Website: https://mrbitcoin.no
 # ============================================================
 
-VERSION="1.1.2"
+VERSION="1.1.3"
 
 # Locate configuration
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -23,7 +23,17 @@ if [[ ! -f "$CONFIG_FILE" ]]; then
     exit 1
 fi
 
-# Load trusted local configuration
+# Load trusted local configuration. This file is sourced as Bash code.
+CONFIG_MODE=$(stat -c '%a' "$CONFIG_FILE" 2>/dev/null) || {
+    echo "ERROR: Unable to inspect configuration permissions."
+    exit 1
+}
+CONFIG_MODE_VALUE=$((8#$CONFIG_MODE))
+if (( CONFIG_MODE_VALUE & 077 )); then
+    echo "ERROR: Configuration permissions are too open: $CONFIG_FILE"
+    echo "Run: chmod 600 \"$CONFIG_FILE\""
+    exit 1
+fi
 source "$CONFIG_FILE"
 REFRESH="${REFRESH:-20}"
 
@@ -85,11 +95,19 @@ print_panel_cell() {
     local value="$1"
     local width="$2"
 
+    printf '   '
     if [[ "$value" == *"NO I/O"* ]]; then
         printf '%s%-*.*s%s' "$RD" "$width" "$width" "$value" "$R"
     else
         printf '%-*.*s' "$width" "$width" "$value"
     fi
+}
+
+center_line() {
+    local value="$1"
+    local pad=$(( (COLS - ${#value}) / 2 ))
+    (( pad < 0 )) && pad=0
+    printf '%*s%s\n' "$pad" '' "$value"
 }
 
 color_status() {
@@ -529,8 +547,12 @@ while true; do
     printf "${CY}${B}%*s%s\n${R}" "$PAD" "" "$TITLE"
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
 
-    printf ' Updated: %s   Refresh: %s sec   Host: %s   Overall: ' \
-        "$(date '+%Y-%m-%d %H:%M:%S')" "$REFRESH" "$(hostname)"
+    STATUS_PREFIX="Updated: $(date '+%Y-%m-%d %H:%M:%S')   Refresh: $REFRESH sec   Host: $(hostname)"
+    STATUS_TEXT="$STATUS_PREFIX   Overall: $OVERALL"
+    STATUS_PAD=$(( (COLS - ${#STATUS_TEXT}) / 2 ))
+    (( STATUS_PAD < 0 )) && STATUS_PAD=0
+    printf '%*s' "$STATUS_PAD" ''
+    printf '%s   Overall: ' "$STATUS_PREFIX"
     color_status "$OVERALL"
     printf '\n'
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
@@ -575,9 +597,9 @@ while true; do
         "RAM total: $(human "$MEMTOTAL")"
         "RAM usage: ${MEMPCT}%"
         "CPU temp: ${TEMP} C"
-        "Pool total: $(human "$POOL_TOTAL")"
-        "Pool used: $(human "$POOL_USED")"
-        "Pool free: $(human "$POOL_FREE")"
+        "Storage total: $(human "$POOL_TOTAL")"
+        "Storage used: $(human "$POOL_USED")"
+        "Storage free: $(human "$POOL_FREE")"
         "Load: $LOAD1 / $LOAD5"
         "Network: $IFACE"
         "Net RX: $(human "$RXNET")"
@@ -647,7 +669,7 @@ while true; do
 
     CPU_COL=("CPU usage: ${CPU}%" "CPU temp: ${TEMP} C" "Load: $LOAD1 / $LOAD5")
     RAM_COL=("RAM usage: ${MEMPCT}%" "RAM used: $(human "$MEMUSED")" "RAM total: $(human "$MEMTOTAL")")
-    POOL_COL=("Pool used: $(human "$POOL_USED")" "Pool free: $(human "$POOL_FREE")" "Pool total: $(human "$POOL_TOTAL")")
+    POOL_COL=("Storage used: $(human "$POOL_USED")" "Storage free: $(human "$POOL_FREE")" "Storage total: $(human "$POOL_TOTAL")")
     NET_COL=("Interface: $IFACE" "Internal IP: $INTERNAL_IP" "Public IP: $PUBLIC_IP")
     NET_DOWN="Approx. Downloaded: $(human_bytes "$RX_DELTA") (last $NET_WINDOW)"
     NET_UP="Approx. Uploaded: $(human_bytes "$TX_DELTA") (last $NET_WINDOW)"
@@ -781,7 +803,7 @@ while true; do
 
     printf '\n'
     printf "${B}SYSTEM RESOURCES${R}\n"
-    RESOURCE_NAMES=("CPU temperature" "RAM" "Storage pool" "Autostart")
+    RESOURCE_NAMES=("CPU temperature" "RAM" "Storage" "Autostart")
     RESOURCE_STATES=("$CPUHEALTH" "$RAMHEALTH" "$POOLHEALTH" "$BTCENABLE")
 
     for i in 0 1 2 3; do
@@ -801,9 +823,10 @@ while true; do
     printf '\n'
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
-    printf "${CY} App developed by MrBitcoinNorway  •  aka Bjørn Kienholz Bjercke\n${R}"
-    printf "${CY} Copyright © 2026 Rett IT AS  •  Open Source  •  MIT License\n${R}"
-    printf ' Website: https://mrbitcoin.no   Version: %s   Refresh: %s sec   Exit: Ctrl+C\n' "$VERSION" "$REFRESH"
+    center_line "App developed by MrBitcoinNorway  •  aka Bjørn Kienholz Bjercke"
+    center_line "Copyright © 2026 Rett IT AS  •  Open Source  •  MIT License"
+    center_line "Website: https://mrbitcoin.no   Version: $VERSION   Refresh: $REFRESH sec"
+    center_line "Use Ctrl + or - to adjust the dashboard size   Exit: Ctrl+C"
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
 
     unset LEFT MID RIGHT SSD_STATUS SSD_TEMP SSD_REALLOC SSD_UNCORR
