@@ -638,7 +638,7 @@ while true; do
         HISTORY_LINES=("NO I/O")
     fi
     if [[ "$LAYOUT" == "WIDE" ]]; then
-        printf "%s%-*s │ %-*s │ %-*s%s\n" "$CY$B" "$PANEL" "BLOCKCHAIN & NETWORK" "$PANEL" "MEMPOOL & FEES" "$PANEL" "MEMPOOL HISTORY" "$R"
+        printf "   %s%-*s │ %-*s │ %-*s%s\n" "$CY$B" "$PANEL" "BLOCKCHAIN & NETWORK" "$PANEL" "MEMPOOL & FEES" "$PANEL" "MEMPOOL HISTORY" "$R"
         for i in {0..9}; do
             print_panel_cell "${LEFT[$i]:-}" "$PANEL"
             printf ' │ '
@@ -678,7 +678,7 @@ while true; do
     printf "   %sSYSTEM HEALTH & RESOURCES%s\n" "$CY$B" "$R"
     if [[ "$LAYOUT" == "WIDE" ]]; then
         RESOURCE_WIDTH=$(( (COLS - 3) / 4 ))
-        printf '%-*.*s %-*.*s %-*.*s %-*.*s\n' \
+        printf '   '\n        printf '%-*.*s %-*.*s %-*.*s %-*.*s\n' \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${CPU_COL[0]}" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${RAM_COL[0]}" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${POOL_COL[0]}" \
@@ -695,20 +695,20 @@ while true; do
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${NET_COL[2]}"
     else
         for item in "${CPU_COL[@]}" "${RAM_COL[@]}" "${POOL_COL[@]}" "${NET_COL[@]}"; do
-            printf '%-*.*s\n' "$COLS" "$COLS" "$item"
+            printf '   '\n            printf '%-*.*s\n' "$((COLS - 3))" "$((COLS - 3))" "$item"
         done
     fi
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
     printf "   %sRECEIVED & TRANSMITTED%s\n" "$CY$B" "$R"
     if [[ "$LAYOUT" == "WIDE" ]]; then
-        TRAFFIC_WIDTH=$(( (COLS - 1) / 2 ))
-        printf '%-*.*s %-*.*s\n' \
+        TRAFFIC_WIDTH=$(( (COLS - 3) / 2 ))
+        printf '   '\n        printf '%-*.*s %-*.*s\n' \
             "$TRAFFIC_WIDTH" "$TRAFFIC_WIDTH" "$NET_DOWN" \
             "$TRAFFIC_WIDTH" "$TRAFFIC_WIDTH" "$NET_UP"
     else
-        printf '%-*.*s\n' "$COLS" "$COLS" "$NET_DOWN"
-        printf '%-*.*s\n' "$COLS" "$COLS" "$NET_UP"
+        printf '   '\n        printf '%-*.*s\n' "$((COLS - 3))" "$((COLS - 3))" "$NET_DOWN"
+        printf '   '\n        printf '%-*.*s\n' "$((COLS - 3))" "$((COLS - 3))" "$NET_UP"
     fi
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
@@ -727,6 +727,7 @@ while true; do
     printf '\n'
 
     # Temperature
+    printf '   '
     for i in 0 1 2 3; do
         case "${SSD_TEMP_STATUS[$i]}" in
             GREEN) C="$GR" ;;
@@ -735,17 +736,19 @@ while true; do
             *) C="$DM" ;;
         esac
         CELL="Temperature: ${SSD_TEMP[$i]}°C"
-        printf '%s%-*s%s' "$C" "$((SSD_WIDTHS[$i] + 1))" "$CELL" "$R"
+        printf '%s%-*s%s' "$C" "${SSD_WIDTHS[$i]}" "$CELL" "$R"
     done
     printf '\n'
 
     # Capacity
+    printf '   '
     for i in 0 1 2 3; do
         printf '%-*s' "${SSD_WIDTHS[$i]}" "Capacity: ${DISK_CAPACITY[$i]}"
     done
     printf '\n'
 
     # Reallocated sectors
+    printf '   '
     for i in 0 1 2 3; do
         case "${SSD_REALLOC_STATUS[$i]}" in
             GREEN) C="$GR" ;;
@@ -759,6 +762,7 @@ while true; do
     printf '\n'
 
     # Uncorrectable errors
+    printf '   '
     for i in 0 1 2 3; do
         case "${SSD_UNCORR_STATUS[$i]}" in
             GREEN) C="$GR" ;;
@@ -774,8 +778,8 @@ while true; do
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
     printf "   ${CY}${B}SERVICES & SECURITY${R}\n"
 
-    SERVICE_WIDTH=$(( COLS / 4 ))
-    SERVICE_REM=$(( COLS % 4 ))
+    SERVICE_WIDTH=$(( (COLS - 3) / 4 ))
+    SERVICE_REM=$(( (COLS - 3) % 4 ))
     SERVICE_WIDTHS=()
     for i in 0 1 2 3; do
         SERVICE_WIDTHS[$i]=$(( SERVICE_WIDTH + (i < SERVICE_REM ? 1 : 0) ))
@@ -785,11 +789,13 @@ while true; do
     SERVICE_NAMES=("Bitcoin" "SSH" "RDP" "Firewall")
     SERVICE_STATES=("$BTCHEALTH" "$SSHHEALTH" "$RDPHEALTH" "$FWHEALTH")
 
+    printf '   '
     for i in 0 1 2 3; do
         printf '%-*s' "${SERVICE_WIDTHS[$i]}" "${SERVICE_NAMES[$i]}"
     done
     printf '\n'
 
+    printf '   '
     for i in 0 1 2 3; do
         case "${SERVICE_STATES[$i]}" in
             GREEN) C="$GR" ;;
@@ -806,11 +812,13 @@ while true; do
     RESOURCE_NAMES=("CPU temperature" "RAM" "Storage" "Autostart")
     RESOURCE_STATES=("$CPUHEALTH" "$RAMHEALTH" "$POOLHEALTH" "$BTCENABLE")
 
+    printf '   '
     for i in 0 1 2 3; do
         printf '%-*s' "${SERVICE_WIDTHS[$i]}" "${RESOURCE_NAMES[$i]}"
     done
     printf '\n'
 
+    printf '   '
     for i in 0 1 2 3; do
         case "${RESOURCE_STATES[$i]}" in
             GREEN|active|enabled) C="$GR" ;;
