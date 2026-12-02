@@ -536,7 +536,7 @@ while true; do
     # Dynamic terminal layout
     COLS=$(tput cols 2>/dev/null || echo 140)
     (( COLS < 40 )) && COLS=40
-    if (( COLS >= 120 )); then LAYOUT="WIDE"; PANEL=$(( (COLS - 6) / 3 )); else LAYOUT="ONE"; PANEL=$COLS; fi
+    if (( COLS >= 120 )); then LAYOUT="WIDE"; PANEL=$(( (COLS - 15) / 3 )); else LAYOUT="ONE"; PANEL=$(( COLS - 3 )); fi
     SSDW=$(( (COLS - 3) / 4 ))
     REM=$(( (COLS - 3) % 4 ))
 
@@ -677,7 +677,7 @@ while true; do
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
     printf "   %sSYSTEM HEALTH & RESOURCES%s\n" "$CY$B" "$R"
     if [[ "$LAYOUT" == "WIDE" ]]; then
-        RESOURCE_WIDTH=$(( (COLS - 3) / 4 ))
+        RESOURCE_WIDTH=$(( (COLS - 6) / 4 ))
         printf '   '
         printf '%-*.*s %-*.*s %-*.*s %-*.*s\n' \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${CPU_COL[0]}" \
@@ -704,7 +704,7 @@ while true; do
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
     printf "   %sRECEIVED & TRANSMITTED%s\n" "$CY$B" "$R"
     if [[ "$LAYOUT" == "WIDE" ]]; then
-        TRAFFIC_WIDTH=$(( (COLS - 3) / 2 ))
+        TRAFFIC_WIDTH=$(( (COLS - 4) / 2 ))
         printf '   '
         printf '%-*.*s %-*.*s\n' \
             "$TRAFFIC_WIDTH" "$TRAFFIC_WIDTH" "$NET_DOWN" \
