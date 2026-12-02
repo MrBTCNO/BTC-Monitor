@@ -729,11 +729,11 @@ while true; do
 
     # Render each SSD row from one shared four-column format.
     # This prevents cumulative per-column indentation drift.
-    printf '   %s%-*s%s%-*s%s%-*s%s%-*s%s\n' \
+    printf '   %s%-*s%s%s%-*s%s%s%-*s%s%s%-*s%s\n' \
         "$CY$B" "${SSD_WIDTHS[0]}" "SSD 01" "$R" \
-        "${SSD_WIDTHS[1]}" "SSD 02" "$CY$B" \
-        "${SSD_WIDTHS[2]}" "SSD 03" "$R" \
-        "${SSD_WIDTHS[3]}" "SSD 04" "$R"
+        "$CY$B" "${SSD_WIDTHS[1]}" "SSD 02" "$R" \
+        "$CY$B" "${SSD_WIDTHS[2]}" "SSD 03" "$R" \
+        "$CY$B" "${SSD_WIDTHS[3]}" "SSD 04" "$R"
 
     # Temperature
     for i in 0 1 2 3; do
