@@ -734,8 +734,9 @@ while true; do
     done
     printf '\n'
 
-    # Temperature
-    printf '   '
+    # Temperature: use absolute terminal columns so ANSI colour codes
+    # can never affect the horizontal position of SSD 02, 03, or 04.
+    SSD_COL=4
     for i in 0 1 2 3; do
         case "${SSD_TEMP_STATUS[$i]}" in
             GREEN) C="$GR" ;;
@@ -744,7 +745,8 @@ while true; do
             *) C="$DM" ;;
         esac
         CELL="Temperature: ${SSD_TEMP[$i]}°C"
-        printf '%s%-*s%s' "$C" "${SSD_WIDTHS[$i]}" "$CELL" "$R"
+        printf '\033[%dG%s%s%s' "$SSD_COL" "$C" "$CELL" "$R"
+        SSD_COL=$(( SSD_COL + SSD_WIDTHS[$i] ))
     done
     printf '\n'
 
