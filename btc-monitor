@@ -537,8 +537,8 @@ while true; do
     COLS=$(tput cols 2>/dev/null || echo 140)
     (( COLS < 40 )) && COLS=40
     if (( COLS >= 120 )); then LAYOUT="WIDE"; PANEL=$(( (COLS - 6) / 3 )); else LAYOUT="ONE"; PANEL=$COLS; fi
-    SSDW=$(( COLS / 4 ))
-    REM=$(( COLS % 4 ))
+    SSDW=$(( (COLS - 3) / 4 ))
+    REM=$(( (COLS - 3) % 4 ))
 
     clear
 
@@ -678,7 +678,8 @@ while true; do
     printf "   %sSYSTEM HEALTH & RESOURCES%s\n" "$CY$B" "$R"
     if [[ "$LAYOUT" == "WIDE" ]]; then
         RESOURCE_WIDTH=$(( (COLS - 3) / 4 ))
-        printf '   '\n        printf '%-*.*s %-*.*s %-*.*s %-*.*s\n' \
+        printf '   '
+        printf '%-*.*s %-*.*s %-*.*s %-*.*s\n' \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${CPU_COL[0]}" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${RAM_COL[0]}" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${POOL_COL[0]}" \
@@ -695,7 +696,8 @@ while true; do
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${NET_COL[2]}"
     else
         for item in "${CPU_COL[@]}" "${RAM_COL[@]}" "${POOL_COL[@]}" "${NET_COL[@]}"; do
-            printf '   '\n            printf '%-*.*s\n' "$((COLS - 3))" "$((COLS - 3))" "$item"
+            printf '   '
+            printf '%-*.*s\n' "$((COLS - 3))" "$((COLS - 3))" "$item"
         done
     fi
 
@@ -703,12 +705,15 @@ while true; do
     printf "   %sRECEIVED & TRANSMITTED%s\n" "$CY$B" "$R"
     if [[ "$LAYOUT" == "WIDE" ]]; then
         TRAFFIC_WIDTH=$(( (COLS - 3) / 2 ))
-        printf '   '\n        printf '%-*.*s %-*.*s\n' \
+        printf '   '
+        printf '%-*.*s %-*.*s\n' \
             "$TRAFFIC_WIDTH" "$TRAFFIC_WIDTH" "$NET_DOWN" \
             "$TRAFFIC_WIDTH" "$TRAFFIC_WIDTH" "$NET_UP"
     else
-        printf '   '\n        printf '%-*.*s\n' "$((COLS - 3))" "$((COLS - 3))" "$NET_DOWN"
-        printf '   '\n        printf '%-*.*s\n' "$((COLS - 3))" "$((COLS - 3))" "$NET_UP"
+        printf '   '
+        printf '%-*.*s\n' "$((COLS - 3))" "$((COLS - 3))" "$NET_DOWN"
+        printf '   '
+        printf '%-*.*s\n' "$((COLS - 3))" "$((COLS - 3))" "$NET_UP"
     fi
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
