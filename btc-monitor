@@ -2,12 +2,12 @@
 
 # ============================================================
 # MrBitcoinNorway Bitcoin Node Monitor
-# Version: 1.1.2
+# Version: 1.1.3
 # Developer: MrBitcoinNorway
 # Website: https://mrbitcoin.no
 # ============================================================
 
-VERSION="1.1.2"
+VERSION="1.1.3"
 
 # Locate configuration
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -23,7 +23,17 @@ if [[ ! -f "$CONFIG_FILE" ]]; then
     exit 1
 fi
 
-# Load trusted local configuration
+# Load trusted local configuration. This file is sourced as Bash code.
+CONFIG_MODE=$(stat -c '%a' "$CONFIG_FILE" 2>/dev/null) || {
+    echo "ERROR: Unable to inspect configuration permissions."
+    exit 1
+}
+CONFIG_MODE_VALUE=$((8#$CONFIG_MODE))
+if (( CONFIG_MODE_VALUE & 077 )); then
+    echo "ERROR: Configuration permissions are too open: $CONFIG_FILE"
+    echo "Run: chmod 600 \"$CONFIG_FILE\""
+    exit 1
+fi
 source "$CONFIG_FILE"
 REFRESH="${REFRESH:-20}"
 
@@ -85,11 +95,19 @@ print_panel_cell() {
     local value="$1"
     local width="$2"
 
+    printf '   '
     if [[ "$value" == *"NO I/O"* ]]; then
         printf '%s%-*.*s%s' "$RD" "$width" "$width" "$value" "$R"
     else
         printf '%-*.*s' "$width" "$width" "$value"
     fi
+}
+
+center_line() {
+    local value="$1"
+    local pad=$(( (COLS - ${#value}) / 2 ))
+    (( pad < 0 )) && pad=0
+    printf '%*s%s\n' "$pad" '' "$value"
 }
 
 color_status() {
@@ -141,10 +159,10 @@ draw_history_numbers() {
                 }
             }
 
-            printf " %-10s %10s tx\n", labels[k], count[best]
+            printf "%-10s %10s tx\n", labels[k], count[best]
         }
 
-        printf " %-10s %+10d tx\n", "Net change", count[NR]-count[1]
+        printf "%-10s %+10d tx\n", "Net change", count[NR]-count[1]
     }' "$HISTORY"
 }
 cpu_read() {
@@ -518,9 +536,9 @@ while true; do
     # Dynamic terminal layout
     COLS=$(tput cols 2>/dev/null || echo 140)
     (( COLS < 40 )) && COLS=40
-    if (( COLS >= 120 )); then LAYOUT="WIDE"; PANEL=$(( (COLS - 6) / 3 )); else LAYOUT="ONE"; PANEL=$COLS; fi
-    SSDW=$(( COLS / 4 ))
-    REM=$(( COLS % 4 ))
+    if (( COLS >= 120 )); then LAYOUT="WIDE"; PANEL=$(( (COLS - 15) / 3 )); else LAYOUT="ONE"; PANEL=$(( COLS - 3 )); fi
+    SSDW=$(( (COLS - 3) / 4 ))
+    REM=$(( (COLS - 3) % 4 ))
 
     clear
 
@@ -529,8 +547,12 @@ while true; do
     printf "${CY}${B}%*s%s\n${R}" "$PAD" "" "$TITLE"
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
 
-    printf ' Updated: %s   Refresh: %s sec   Host: %s   Overall: ' \
-        "$(date '+%Y-%m-%d %H:%M:%S')" "$REFRESH" "$(hostname)"
+    STATUS_PREFIX="Updated: $(date '+%Y-%m-%d %H:%M:%S')   Refresh: $REFRESH sec   Host: $(hostname)"
+    STATUS_TEXT="$STATUS_PREFIX   Overall: $OVERALL"
+    STATUS_PAD=$(( (COLS - ${#STATUS_TEXT}) / 2 ))
+    (( STATUS_PAD < 0 )) && STATUS_PAD=0
+    printf '%*s' "$STATUS_PAD" ''
+    printf '%s   Overall: ' "$STATUS_PREFIX"
     color_status "$OVERALL"
     printf '\n'
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
@@ -575,9 +597,9 @@ while true; do
         "RAM total: $(human "$MEMTOTAL")"
         "RAM usage: ${MEMPCT}%"
         "CPU temp: ${TEMP} C"
-        "Pool total: $(human "$POOL_TOTAL")"
-        "Pool used: $(human "$POOL_USED")"
-        "Pool free: $(human "$POOL_FREE")"
+        "Storage total: $(human "$POOL_TOTAL")"
+        "Storage used: $(human "$POOL_USED")"
+        "Storage free: $(human "$POOL_FREE")"
         "Load: $LOAD1 / $LOAD5"
         "Network: $IFACE"
         "Net RX: $(human "$RXNET")"
@@ -616,7 +638,7 @@ while true; do
         HISTORY_LINES=("NO I/O")
     fi
     if [[ "$LAYOUT" == "WIDE" ]]; then
-        printf "%s%-*s │ %-*s │ %-*s%s\n" "$CY$B" "$PANEL" "BLOCKCHAIN & NETWORK" "$PANEL" "MEMPOOL & FEES" "$PANEL" "MEMPOOL HISTORY" "$R"
+        printf "   %s%-*s │    %-*s │    %-*s%s\n" "$CY$B" "$PANEL" "BLOCKCHAIN & NETWORK" "$PANEL" "MEMPOOL & FEES" "$PANEL" "MEMPOOL HISTORY" "$R"
         for i in {0..9}; do
             print_panel_cell "${LEFT[$i]:-}" "$PANEL"
             printf ' │ '
@@ -626,14 +648,14 @@ while true; do
             printf '\n'
         done
     else
-        printf "%sBLOCKCHAIN & NETWORK%s\n" "$CY$B" "$R"
-        for i in {0..9}; do print_panel_cell "${LEFT[$i]:-}" "$COLS"; printf '\n'; done
+        printf "   %sBLOCKCHAIN & NETWORK%s\n" "$CY$B" "$R"
+        for i in {0..9}; do print_panel_cell "${LEFT[$i]:-}" "$PANEL"; printf '\n'; done
         printf '%*s\n' "$COLS" '' | tr ' ' '-'
-        printf "%sMEMPOOL & FEES%s\n" "$CY$B" "$R"
-        for item in "${MID[@]}"; do print_panel_cell "$item" "$COLS"; printf '\n'; done
+        printf "   %sMEMPOOL & FEES%s\n" "$CY$B" "$R"
+        for item in "${MID[@]}"; do print_panel_cell "$item" "$PANEL"; printf '\n'; done
         printf '%*s\n' "$COLS" '' | tr ' ' '-'
-        printf "%sMEMPOOL HISTORY • LAST 20 MINUTES%s\n" "$CY$B" "$R"
-        for item in "${HISTORY_LINES[@]}"; do print_panel_cell "$item" "$COLS"; printf '\n'; done
+        printf "   %sMEMPOOL HISTORY • LAST 20 MINUTES%s\n" "$CY$B" "$R"
+        for item in "${HISTORY_LINES[@]}"; do print_panel_cell "$item" "$PANEL"; printf '\n'; done
     fi
 
     # Four compact resource groups: CPU, memory, storage pool and network.
@@ -647,25 +669,28 @@ while true; do
 
     CPU_COL=("CPU usage: ${CPU}%" "CPU temp: ${TEMP} C" "Load: $LOAD1 / $LOAD5")
     RAM_COL=("RAM usage: ${MEMPCT}%" "RAM used: $(human "$MEMUSED")" "RAM total: $(human "$MEMTOTAL")")
-    POOL_COL=("Pool used: $(human "$POOL_USED")" "Pool free: $(human "$POOL_FREE")" "Pool total: $(human "$POOL_TOTAL")")
+    POOL_COL=("Storage used: $(human "$POOL_USED")" "Storage free: $(human "$POOL_FREE")" "Storage total: $(human "$POOL_TOTAL")")
     NET_COL=("Interface: $IFACE" "Internal IP: $INTERNAL_IP" "Public IP: $PUBLIC_IP")
     NET_DOWN="Approx. Downloaded: $(human_bytes "$RX_DELTA") (last $NET_WINDOW)"
     NET_UP="Approx. Uploaded: $(human_bytes "$TX_DELTA") (last $NET_WINDOW)"
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
-    printf "%sSYSTEM HEALTH & RESOURCES%s\n" "$CY$B" "$R"
+    printf "   %sSYSTEM HEALTH & RESOURCES%s\n" "$CY$B" "$R"
     if [[ "$LAYOUT" == "WIDE" ]]; then
-        RESOURCE_WIDTH=$(( (COLS - 3) / 4 ))
+        RESOURCE_WIDTH=$(( (COLS - 6) / 4 ))
+        printf '   '
         printf '%-*.*s %-*.*s %-*.*s %-*.*s\n' \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${CPU_COL[0]}" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${RAM_COL[0]}" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${POOL_COL[0]}" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${NET_COL[0]}"
+        printf '   '
         printf '%-*.*s %-*.*s %-*.*s %-*.*s\n' \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${CPU_COL[1]}" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${RAM_COL[1]}" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${POOL_COL[1]}" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${NET_COL[1]}"
+        printf '   '
         printf '%-*.*s %-*.*s %-*.*s %-*.*s\n' \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${CPU_COL[2]}" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${RAM_COL[2]}" \
@@ -673,24 +698,28 @@ while true; do
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${NET_COL[2]}"
     else
         for item in "${CPU_COL[@]}" "${RAM_COL[@]}" "${POOL_COL[@]}" "${NET_COL[@]}"; do
-            printf '%-*.*s\n' "$COLS" "$COLS" "$item"
+            printf '   '
+            printf '%-*.*s\n' "$((COLS - 3))" "$((COLS - 3))" "$item"
         done
     fi
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
-    printf "%sRECEIVED & TRANSMITTED%s\n" "$CY$B" "$R"
+    printf "   %sRECEIVED & TRANSMITTED%s\n" "$CY$B" "$R"
     if [[ "$LAYOUT" == "WIDE" ]]; then
-        TRAFFIC_WIDTH=$(( (COLS - 1) / 2 ))
+        TRAFFIC_WIDTH=$(( (COLS - 4) / 2 ))
+        printf '   '
         printf '%-*.*s %-*.*s\n' \
             "$TRAFFIC_WIDTH" "$TRAFFIC_WIDTH" "$NET_DOWN" \
             "$TRAFFIC_WIDTH" "$TRAFFIC_WIDTH" "$NET_UP"
     else
-        printf '%-*.*s\n' "$COLS" "$COLS" "$NET_DOWN"
-        printf '%-*.*s\n' "$COLS" "$COLS" "$NET_UP"
+        printf '   '
+        printf '%-*.*s\n' "$((COLS - 3))" "$((COLS - 3))" "$NET_DOWN"
+        printf '   '
+        printf '%-*.*s\n' "$((COLS - 3))" "$((COLS - 3))" "$NET_UP"
     fi
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
-    printf "${B}${CY}FOUR-DISK STORAGE HEALTH${R}\n"
+    printf "   ${B}${CY}FOUR-DISK STORAGE HEALTH${R}\n"
 
     # Four equal-width columns, with remainder distributed evenly.
     SSD_WIDTHS=()
@@ -698,13 +727,16 @@ while true; do
         SSD_WIDTHS[$i]=$(( SSDW + (i < REM ? 1 : 0) ))
     done
 
-    # Consistent four-column SSD health layout.
+    # SSD headings share the exact left edge of their corresponding readings.
+    printf '   '
     for i in 0 1 2 3; do
         printf "${CY}${B}%-*s${R}" "${SSD_WIDTHS[$i]}" "SSD 0$((i+1))"
     done
     printf '\n'
 
-    # Temperature
+    # Temperature: use absolute terminal columns so ANSI colour codes
+    # can never affect the horizontal position of SSD 02, 03, or 04.
+    SSD_COL=4
     for i in 0 1 2 3; do
         case "${SSD_TEMP_STATUS[$i]}" in
             GREEN) C="$GR" ;;
@@ -713,17 +745,20 @@ while true; do
             *) C="$DM" ;;
         esac
         CELL="Temperature: ${SSD_TEMP[$i]}°C"
-        printf '%s%-*s%s' "$C" "$((SSD_WIDTHS[$i] + 1))" "$CELL" "$R"
+        printf '\033[%dG%s%s%s' "$SSD_COL" "$C" "$CELL" "$R"
+        SSD_COL=$(( SSD_COL + SSD_WIDTHS[$i] ))
     done
     printf '\n'
 
     # Capacity
+    printf '   '
     for i in 0 1 2 3; do
         printf '%-*s' "${SSD_WIDTHS[$i]}" "Capacity: ${DISK_CAPACITY[$i]}"
     done
     printf '\n'
 
     # Reallocated sectors
+    printf '   '
     for i in 0 1 2 3; do
         case "${SSD_REALLOC_STATUS[$i]}" in
             GREEN) C="$GR" ;;
@@ -737,6 +772,7 @@ while true; do
     printf '\n'
 
     # Uncorrectable errors
+    printf '   '
     for i in 0 1 2 3; do
         case "${SSD_UNCORR_STATUS[$i]}" in
             GREEN) C="$GR" ;;
@@ -750,24 +786,26 @@ while true; do
     printf '\n'
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
-    printf "${CY}${B}SERVICES & SECURITY${R}\n"
+    printf "   ${CY}${B}SERVICES & SECURITY${R}\n"
 
-    SERVICE_WIDTH=$(( COLS / 4 ))
-    SERVICE_REM=$(( COLS % 4 ))
+    SERVICE_WIDTH=$(( (COLS - 3) / 4 ))
+    SERVICE_REM=$(( (COLS - 3) % 4 ))
     SERVICE_WIDTHS=()
     for i in 0 1 2 3; do
         SERVICE_WIDTHS[$i]=$(( SERVICE_WIDTH + (i < SERVICE_REM ? 1 : 0) ))
     done
 
-    printf "${B}CONNECTIVITY & SERVICES${R}\n"
+    printf "   ${B}CONNECTIVITY & SERVICES${R}\n"
     SERVICE_NAMES=("Bitcoin" "SSH" "RDP" "Firewall")
     SERVICE_STATES=("$BTCHEALTH" "$SSHHEALTH" "$RDPHEALTH" "$FWHEALTH")
 
+    printf '   '
     for i in 0 1 2 3; do
         printf '%-*s' "${SERVICE_WIDTHS[$i]}" "${SERVICE_NAMES[$i]}"
     done
     printf '\n'
 
+    printf '   '
     for i in 0 1 2 3; do
         case "${SERVICE_STATES[$i]}" in
             GREEN) C="$GR" ;;
@@ -780,15 +818,17 @@ while true; do
     printf '\n'
 
     printf '\n'
-    printf "${B}SYSTEM RESOURCES${R}\n"
-    RESOURCE_NAMES=("CPU temperature" "RAM" "Storage pool" "Autostart")
+    printf "   ${B}SYSTEM RESOURCES${R}\n"
+    RESOURCE_NAMES=("CPU temperature" "RAM" "Storage" "Autostart")
     RESOURCE_STATES=("$CPUHEALTH" "$RAMHEALTH" "$POOLHEALTH" "$BTCENABLE")
 
+    printf '   '
     for i in 0 1 2 3; do
         printf '%-*s' "${SERVICE_WIDTHS[$i]}" "${RESOURCE_NAMES[$i]}"
     done
     printf '\n'
 
+    printf '   '
     for i in 0 1 2 3; do
         case "${RESOURCE_STATES[$i]}" in
             GREEN|active|enabled) C="$GR" ;;
@@ -801,9 +841,10 @@ while true; do
     printf '\n'
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
-    printf "${CY} App developed by MrBitcoinNorway  •  aka Bjørn Kienholz Bjercke\n${R}"
-    printf "${CY} Copyright © 2026 Rett IT AS  •  Open Source  •  MIT License\n${R}"
-    printf ' Website: https://mrbitcoin.no   Version: %s   Refresh: %s sec   Exit: Ctrl+C\n' "$VERSION" "$REFRESH"
+    center_line "App developed by MrBitcoinNorway  •  aka Bjørn Kienholz Bjercke"
+    center_line "Copyright © 2026 Rett IT AS  •  Open Source  •  MIT License"
+    center_line "Website: https://mrbitcoin.no   Version: $VERSION   Refresh: $REFRESH sec"
+    center_line "Use Ctrl + or - to adjust the dashboard size   Exit: Ctrl+C"
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
 
     unset LEFT MID RIGHT SSD_STATUS SSD_TEMP SSD_REALLOC SSD_UNCORR
