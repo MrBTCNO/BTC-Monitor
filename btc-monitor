@@ -648,13 +648,13 @@ while true; do
             printf '\n'
         done
     else
-        printf "%sBLOCKCHAIN & NETWORK%s\n" "$CY$B" "$R"
+        printf "   %sBLOCKCHAIN & NETWORK%s\n" "$CY$B" "$R"
         for i in {0..9}; do print_panel_cell "${LEFT[$i]:-}" "$COLS"; printf '\n'; done
         printf '%*s\n' "$COLS" '' | tr ' ' '-'
-        printf "%sMEMPOOL & FEES%s\n" "$CY$B" "$R"
+        printf "   %sMEMPOOL & FEES%s\n" "$CY$B" "$R"
         for item in "${MID[@]}"; do print_panel_cell "$item" "$COLS"; printf '\n'; done
         printf '%*s\n' "$COLS" '' | tr ' ' '-'
-        printf "%sMEMPOOL HISTORY • LAST 20 MINUTES%s\n" "$CY$B" "$R"
+        printf "   %sMEMPOOL HISTORY • LAST 20 MINUTES%s\n" "$CY$B" "$R"
         for item in "${HISTORY_LINES[@]}"; do print_panel_cell "$item" "$COLS"; printf '\n'; done
     fi
 
@@ -675,7 +675,7 @@ while true; do
     NET_UP="Approx. Uploaded: $(human_bytes "$TX_DELTA") (last $NET_WINDOW)"
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
-    printf "%sSYSTEM HEALTH & RESOURCES%s\n" "$CY$B" "$R"
+    printf "   %sSYSTEM HEALTH & RESOURCES%s\n" "$CY$B" "$R"
     if [[ "$LAYOUT" == "WIDE" ]]; then
         RESOURCE_WIDTH=$(( (COLS - 3) / 4 ))
         printf '%-*.*s %-*.*s %-*.*s %-*.*s\n' \
@@ -700,7 +700,7 @@ while true; do
     fi
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
-    printf "%sRECEIVED & TRANSMITTED%s\n" "$CY$B" "$R"
+    printf "   %sRECEIVED & TRANSMITTED%s\n" "$CY$B" "$R"
     if [[ "$LAYOUT" == "WIDE" ]]; then
         TRAFFIC_WIDTH=$(( (COLS - 1) / 2 ))
         printf '%-*.*s %-*.*s\n' \
@@ -712,7 +712,7 @@ while true; do
     fi
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
-    printf "${B}${CY}FOUR-DISK STORAGE HEALTH${R}\n"
+    printf "   ${B}${CY}FOUR-DISK STORAGE HEALTH${R}\n"
 
     # Four equal-width columns, with remainder distributed evenly.
     SSD_WIDTHS=()
@@ -722,7 +722,7 @@ while true; do
 
     # Consistent four-column SSD health layout.
     for i in 0 1 2 3; do
-        printf "${CY}${B}%-*s${R}" "${SSD_WIDTHS[$i]}" "SSD 0$((i+1))"
+        printf "   ${CY}${B}%-*s${R}" "${SSD_WIDTHS[$i]}" "SSD 0$((i+1))"
     done
     printf '\n'
 
@@ -772,7 +772,7 @@ while true; do
     printf '\n'
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
-    printf "${CY}${B}SERVICES & SECURITY${R}\n"
+    printf "   ${CY}${B}SERVICES & SECURITY${R}\n"
 
     SERVICE_WIDTH=$(( COLS / 4 ))
     SERVICE_REM=$(( COLS % 4 ))
@@ -781,7 +781,7 @@ while true; do
         SERVICE_WIDTHS[$i]=$(( SERVICE_WIDTH + (i < SERVICE_REM ? 1 : 0) ))
     done
 
-    printf "${B}CONNECTIVITY & SERVICES${R}\n"
+    printf "   ${B}CONNECTIVITY & SERVICES${R}\n"
     SERVICE_NAMES=("Bitcoin" "SSH" "RDP" "Firewall")
     SERVICE_STATES=("$BTCHEALTH" "$SSHHEALTH" "$RDPHEALTH" "$FWHEALTH")
 
@@ -802,7 +802,7 @@ while true; do
     printf '\n'
 
     printf '\n'
-    printf "${B}SYSTEM RESOURCES${R}\n"
+    printf "   ${B}SYSTEM RESOURCES${R}\n"
     RESOURCE_NAMES=("CPU temperature" "RAM" "Storage" "Autostart")
     RESOURCE_STATES=("$CPUHEALTH" "$RAMHEALTH" "$POOLHEALTH" "$BTCENABLE")
 
