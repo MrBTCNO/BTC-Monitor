@@ -684,11 +684,13 @@ while true; do
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${RAM_COL[0]}" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${POOL_COL[0]}" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${NET_COL[0]}"
+        printf '   '
         printf '%-*.*s %-*.*s %-*.*s %-*.*s\n' \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${CPU_COL[1]}" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${RAM_COL[1]}" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${POOL_COL[1]}" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${NET_COL[1]}"
+        printf '   '
         printf '%-*.*s %-*.*s %-*.*s %-*.*s\n' \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${CPU_COL[2]}" \
             "$RESOURCE_WIDTH" "$RESOURCE_WIDTH" "${RAM_COL[2]}" \
@@ -725,14 +727,10 @@ while true; do
         SSD_WIDTHS[$i]=$(( SSDW + (i < REM ? 1 : 0) ))
     done
 
-    # Four equal-width SSD columns; center each heading over its readings.
+    # SSD headings share the exact left edge of their corresponding readings.
     printf '   '
     for i in 0 1 2 3; do
-        SSD_LABEL="SSD 0$((i+1))"
-        SSD_LABEL_LEN=${#SSD_LABEL}
-        SSD_LEFT_PAD=$(( (SSD_WIDTHS[$i] - SSD_LABEL_LEN) / 2 ))
-        SSD_RIGHT_PAD=$(( SSD_WIDTHS[$i] - SSD_LABEL_LEN - SSD_LEFT_PAD ))
-        printf "${CY}${B}%*s%s%*s${R}" "$SSD_LEFT_PAD" '' "$SSD_LABEL" "$SSD_RIGHT_PAD" ''
+        printf "${CY}${B}%-*s${R}" "${SSD_WIDTHS[$i]}" "SSD 0$((i+1))"
     done
     printf '\n'
 
