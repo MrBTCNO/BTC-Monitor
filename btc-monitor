@@ -159,10 +159,10 @@ draw_history_numbers() {
                 }
             }
 
-            printf " %-10s %10s tx\n", labels[k], count[best]
+            printf "%-10s %10s tx\n", labels[k], count[best]
         }
 
-        printf " %-10s %+10d tx\n", "Net change", count[NR]-count[1]
+        printf "%-10s %+10d tx\n", "Net change", count[NR]-count[1]
     }' "$HISTORY"
 }
 cpu_read() {
