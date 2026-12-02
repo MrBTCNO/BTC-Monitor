@@ -725,10 +725,14 @@ while true; do
         SSD_WIDTHS[$i]=$(( SSDW + (i < REM ? 1 : 0) ))
     done
 
-    # Consistent four-column SSD health layout.
+    # Four equal-width SSD columns; center each heading over its readings.
     printf '   '
     for i in 0 1 2 3; do
-        printf "${CY}${B}%-*s${R}" "${SSD_WIDTHS[$i]}" "SSD 0$((i+1))"
+        SSD_LABEL="SSD 0$((i+1))"
+        SSD_LABEL_LEN=${#SSD_LABEL}
+        SSD_LEFT_PAD=$(( (SSD_WIDTHS[$i] - SSD_LABEL_LEN) / 2 ))
+        SSD_RIGHT_PAD=$(( SSD_WIDTHS[$i] - SSD_LABEL_LEN - SSD_LEFT_PAD ))
+        printf "${CY}${B}%*s%s%*s${R}" "$SSD_LEFT_PAD" '' "$SSD_LABEL" "$SSD_RIGHT_PAD" ''
     done
     printf '\n'
 
