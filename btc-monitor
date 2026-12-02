@@ -727,61 +727,65 @@ while true; do
         SSD_WIDTHS[$i]=$(( SSDW + (i < REM ? 1 : 0) ))
     done
 
-    # SSD headings share the exact left edge of their corresponding readings.
-    printf '   '
-    for i in 0 1 2 3; do
-        printf "${CY}${B}%-*s${R}" "${SSD_WIDTHS[$i]}" "SSD 0$((i+1))"
-    done
-    printf '\n'
+    # Render each SSD row from one shared four-column format.
+    # This prevents cumulative per-column indentation drift.
+    printf '   %s%-*s%s%-*s%s%-*s%s%-*s%s\n' \
+        "$CY$B" "${SSD_WIDTHS[0]}" "SSD 01" "$R" \
+        "${SSD_WIDTHS[1]}" "SSD 02" "$CY$B" \
+        "${SSD_WIDTHS[2]}" "SSD 03" "$R" \
+        "${SSD_WIDTHS[3]}" "SSD 04" "$R"
 
     # Temperature
-    printf '   '
     for i in 0 1 2 3; do
         case "${SSD_TEMP_STATUS[$i]}" in
-            GREEN) C="$GR" ;;
-            YELLOW) C="$YE" ;;
-            RED) C="$RD" ;;
-            *) C="$DM" ;;
+            GREEN) SSD_TEMP_COLOR[$i]="$GR" ;;
+            YELLOW) SSD_TEMP_COLOR[$i]="$YE" ;;
+            RED) SSD_TEMP_COLOR[$i]="$RD" ;;
+            *) SSD_TEMP_COLOR[$i]="$DM" ;;
         esac
-        CELL="Temperature: ${SSD_TEMP[$i]}°C"
-        printf '%s%-*s%s' "$C" "${SSD_WIDTHS[$i]}" "$CELL" "$R"
     done
-    printf '\n'
+    printf '   %s%-*s%s%-*s%s%-*s%s%-*s%s\n' \
+        "${SSD_TEMP_COLOR[0]}" "${SSD_WIDTHS[0]}" "Temperature: ${SSD_TEMP[0]}°C" "$R" \
+        "${SSD_TEMP_COLOR[1]}" "${SSD_WIDTHS[1]}" "Temperature: ${SSD_TEMP[1]}°C" "$R" \
+        "${SSD_TEMP_COLOR[2]}" "${SSD_WIDTHS[2]}" "Temperature: ${SSD_TEMP[2]}°C" "$R" \
+        "${SSD_TEMP_COLOR[3]}" "${SSD_WIDTHS[3]}" "Temperature: ${SSD_TEMP[3]}°C" "$R"
 
     # Capacity
-    printf '   '
-    for i in 0 1 2 3; do
-        printf '%-*s' "${SSD_WIDTHS[$i]}" "Capacity: ${DISK_CAPACITY[$i]}"
-    done
-    printf '\n'
+    printf '   %-*s%-*s%-*s%-*s\n' \
+        "${SSD_WIDTHS[0]}" "Capacity: ${DISK_CAPACITY[0]}" \
+        "${SSD_WIDTHS[1]}" "Capacity: ${DISK_CAPACITY[1]}" \
+        "${SSD_WIDTHS[2]}" "Capacity: ${DISK_CAPACITY[2]}" \
+        "${SSD_WIDTHS[3]}" "Capacity: ${DISK_CAPACITY[3]}"
 
     # Reallocated sectors
-    printf '   '
     for i in 0 1 2 3; do
         case "${SSD_REALLOC_STATUS[$i]}" in
-            GREEN) C="$GR" ;;
-            YELLOW) C="$YE" ;;
-            RED) C="$RD" ;;
-            *) C="$DM" ;;
+            GREEN) SSD_REALLOC_COLOR[$i]="$GR" ;;
+            YELLOW) SSD_REALLOC_COLOR[$i]="$YE" ;;
+            RED) SSD_REALLOC_COLOR[$i]="$RD" ;;
+            *) SSD_REALLOC_COLOR[$i]="$DM" ;;
         esac
-        CELL="Reallocated: ${SSD_REALLOC[$i]}"
-        printf '%s%-*s%s' "$C" "${SSD_WIDTHS[$i]}" "$CELL" "$R"
     done
-    printf '\n'
+    printf '   %s%-*s%s%-*s%s%-*s%s%-*s%s\n' \
+        "${SSD_REALLOC_COLOR[0]}" "${SSD_WIDTHS[0]}" "Reallocated: ${SSD_REALLOC[0]}" "$R" \
+        "${SSD_REALLOC_COLOR[1]}" "${SSD_WIDTHS[1]}" "Reallocated: ${SSD_REALLOC[1]}" "$R" \
+        "${SSD_REALLOC_COLOR[2]}" "${SSD_WIDTHS[2]}" "Reallocated: ${SSD_REALLOC[2]}" "$R" \
+        "${SSD_REALLOC_COLOR[3]}" "${SSD_WIDTHS[3]}" "Reallocated: ${SSD_REALLOC[3]}" "$R"
 
     # Uncorrectable errors
-    printf '   '
     for i in 0 1 2 3; do
         case "${SSD_UNCORR_STATUS[$i]}" in
-            GREEN) C="$GR" ;;
-            YELLOW) C="$YE" ;;
-            RED) C="$RD" ;;
-            *) C="$DM" ;;
+            GREEN) SSD_UNCORR_COLOR[$i]="$GR" ;;
+            YELLOW) SSD_UNCORR_COLOR[$i]="$YE" ;;
+            RED) SSD_UNCORR_COLOR[$i]="$RD" ;;
+            *) SSD_UNCORR_COLOR[$i]="$DM" ;;
         esac
-        CELL="Uncorrectable: ${SSD_UNCORR[$i]}"
-        printf '%s%-*s%s' "$C" "${SSD_WIDTHS[$i]}" "$CELL" "$R"
     done
-    printf '\n'
+    printf '   %s%-*s%s%-*s%s%-*s%s%-*s%s\n' \
+        "${SSD_UNCORR_COLOR[0]}" "${SSD_WIDTHS[0]}" "Uncorrectable: ${SSD_UNCORR[0]}" "$R" \
+        "${SSD_UNCORR_COLOR[1]}" "${SSD_WIDTHS[1]}" "Uncorrectable: ${SSD_UNCORR[1]}" "$R" \
+        "${SSD_UNCORR_COLOR[2]}" "${SSD_WIDTHS[2]}" "Uncorrectable: ${SSD_UNCORR[2]}" "$R" \
+        "${SSD_UNCORR_COLOR[3]}" "${SSD_WIDTHS[3]}" "Uncorrectable: ${SSD_UNCORR[3]}" "$R"
 
     printf '%*s\n' "$COLS" '' | tr ' ' '-'
     printf "   ${CY}${B}SERVICES & SECURITY${R}\n"
